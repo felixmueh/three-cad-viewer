@@ -175,3 +175,6 @@ export {
 
 // Subscription options
 export type { SubscribeOptions } from "./core/types.js";
+
+// SpaceMouse driver address (Viewer.setSpaceMouse)
+export type { SpaceMouseOptions } from "./camera/spacemouse.js";
