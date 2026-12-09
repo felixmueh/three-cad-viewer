@@ -44,6 +44,7 @@ import { ShapeRenderer } from "../scene/render-shape.js";
 import type { ShapeTreeData, RenderResult } from "../scene/render-shape.js";
 import type { KeyMappingConfig } from "../utils/utils.js";
 import { Controls } from "../camera/controls.js";
+import { SpaceMouse, type SpaceMouseOptions } from "../camera/spacemouse.js";
 import {
   Camera,
   CAMERA_DIRECTIONS,
@@ -489,6 +490,9 @@ class Viewer {
 
   // All pointer-driven picking (hover/select/double-click + selection state).
   pickingController: PickingController;
+
+  /** The SpaceMouse driver connection, see {@link setSpaceMouse}. */
+  private _spaceMouse: SpaceMouse | null = null;
 
   // Studio mode orchestration (owns composer, floor, shadow lights, env manager)
   private _studioManager!: StudioManager;
@@ -1330,6 +1334,7 @@ class Viewer {
    * @public
    */
   dispose(): void {
+    this.setSpaceMouse(false);
     this.clear();
 
     this._capOutline?.dispose();
@@ -2213,17 +2218,7 @@ class Viewer {
    * @param notify - Whether to notify listeners of the camera update
    */
   centerVisibleObjects(notify: boolean = true): void {
-    const groups = this.rendered.nestedGroup.groups;
-
-    const bbox = new BoundingBox();
-    for (const path in groups) {
-      const obj = groups[path];
-      if (obj instanceof ObjectGroup) {
-        if (obj.getVisibility()) {
-          bbox.expandByObject(obj);
-        }
-      }
-    }
+    const bbox = this._visibleBox();
     const target = new THREE.Vector3(...bbox.center());
     this.setCameraTarget(target);
     this.update(true, notify);
@@ -4632,6 +4627,13 @@ class Viewer {
   ): THREE.Vector3 | null => {
     const point = this.pickingController.pointAt(clientX, clientY);
     if (point !== null) return point;
+    const bbox = this._visibleBox();
+    if (bbox.isEmpty()) return null;
+    return new THREE.Vector3(...bbox.center());
+  };
+
+  /** The box around the visible objects, empty when none is visible. */
+  private _visibleBox(): BoundingBox {
     const groups = this.rendered.nestedGroup.groups;
     const bbox = new BoundingBox();
     for (const path in groups) {
@@ -4640,9 +4642,51 @@ class Viewer {
         bbox.expandByObject(obj);
       }
     }
-    if (bbox.isEmpty()) return null;
-    return new THREE.Vector3(...bbox.center());
-  };
+    return bbox;
+  }
+
+  /**
+   * Navigate with a 3Dconnexion SpaceMouse. The viewer connects to the local
+   * SpaceMouse driver at wss://127.51.68.120:8181 the way 3Dconnexion's web
+   * client (Onshape's) does: spacenav-ws on Linux; 3DxWare's nl-proxy listens
+   * there too. The driver moves the camera and the viewer renders each
+   * committed update; without a driver the viewer retries in the background.
+   * @param flag - whether to connect to the driver.
+   * @param options - another driver address, see {@link SpaceMouseOptions}.
+   * @public
+   */
+  setSpaceMouse(flag: boolean, options: SpaceMouseOptions = {}): void {
+    this._spaceMouse?.dispose();
+    this._spaceMouse = null;
+    if (!flag) return;
+    this._spaceMouse = new SpaceMouse(
+      {
+        getView: () =>
+          this._rendered !== null && this.ready
+            ? {
+                camera: this._rendered.camera,
+                controls: this._rendered.controls,
+              }
+            : null,
+        getVisibleBox: () => {
+          if (this._rendered === null) return null;
+          const box = this._visibleBox();
+          return box.isEmpty() ? null : box;
+        },
+        pickCenter: () => {
+          const rect = this.renderer.domElement.getBoundingClientRect();
+          return this.pickingController.pointAt(
+            rect.left + rect.width / 2,
+            rect.top + rect.height / 2,
+          );
+        },
+        render: () => {
+          if (!this.hasAnimationLoop) this.update(this.updateMarker);
+        },
+      },
+      options,
+    );
+  }
 
   private _onDragStart = (): void => {
     this._dragActive = true;
