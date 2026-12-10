@@ -130,6 +130,8 @@ class SpaceMouse {
   /** The pivot of the current gesture, chosen at its first read. */
   private _pivot: THREE.Vector3 | null = null;
   private _frame: number | null = null;
+  /** The controls a gesture is moving, see {@link _setMotion}. */
+  private _motionControls: Controls | null = null;
   private _retryMs = RETRY_MIN_MS;
   private _retryTimer: ReturnType<typeof setTimeout> | null = null;
   private _disposed = false;
@@ -154,6 +156,7 @@ class SpaceMouse {
     window.removeEventListener("focus", this._onFocus);
     window.removeEventListener("blur", this._onBlur);
     if (this._retryTimer !== null) clearTimeout(this._retryTimer);
+    this._setMotion(false);
     if (this._frame !== null) cancelAnimationFrame(this._frame);
     const socket = this._socket;
     this._socket = null;
@@ -182,6 +185,8 @@ class SpaceMouse {
     this._controller = null;
     this._calls.clear();
     this._pivot = null;
+    // A driver that goes away mid-gesture never ends it.
+    this._setMotion(false);
     if (this._disposed) return;
     this._retryTimer = setTimeout(() => this._connect(), this._retryMs);
     this._retryMs = Math.min(2 * this._retryMs, RETRY_MAX_MS);
@@ -380,6 +385,7 @@ class SpaceMouse {
       case "motion":
         // A gesture starts or ends; the next one chooses its pivot anew.
         this._pivot = null;
+        this._setMotion(value === true);
         break;
       case "transaction":
         if (value === 0) this._requestRender();
@@ -450,6 +456,27 @@ class SpaceMouse {
     if (hit !== null) return hit;
     if (center !== null && inView(center, cam)) return center;
     return controls.getTarget().clone();
+  }
+
+  /**
+   * Tell the controls whether a gesture is moving the camera, so the viewer
+   * treats it like a drag and pauses hover picking. Without that, every frame
+   * of a gesture re-renders the id buffer and stalls on reading it back, with
+   * the cursor anywhere over the canvas, and more so over the model.
+   */
+  private _setMotion(active: boolean): void {
+    if (this._motionControls !== null) {
+      this._motionControls.setDeviceMotion(false);
+      this._motionControls = null;
+      // The hover highlight is the one from before the gesture; one frame
+      // picks what the cursor rests on now, as the next mouse move would.
+      this._requestRender();
+    }
+    if (!active) return;
+    const view = this._host.getView();
+    if (view === null) return;
+    view.controls.setDeviceMotion(true);
+    this._motionControls = view.controls;
   }
 
   /** Render once per frame, however many updates the driver commits. */

@@ -248,3 +248,31 @@ describe("writes", () => {
     expect(viewer.rendered.camera.getPosition()).toEqual(position);
   });
 });
+
+describe("gestures", () => {
+  // Hover picking re-renders the id buffer and reads it back from the GPU on
+  // every frame the camera moved; a drag skips it, and a gesture has to as well.
+  test("pause hover picking, as a drag does, and pick once at their end", async () => {
+    const { viewer, socket } = await connect();
+    const hover = vi.spyOn(viewer.pickingController, "handleIdHover");
+    write(socket, "motion", true);
+    write(socket, "transaction", 0);
+    await frame();
+    write(socket, "transaction", 0);
+    await frame();
+    expect(hover).not.toHaveBeenCalled();
+    write(socket, "motion", false);
+    await frame();
+    expect(hover).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ["the driver goes away", (viewer, socket) => socket.close()],
+    ["the SpaceMouse is turned off", (viewer) => viewer.setSpaceMouse(false)],
+  ])("end when %s mid-gesture", async (_, stop) => {
+    const { viewer, socket } = await connect();
+    write(socket, "motion", true);
+    stop(viewer, socket);
+    expect(viewer.rendered.controls.isInteracting()).toBe(false);
+  });
+});
