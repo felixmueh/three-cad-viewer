@@ -87,6 +87,21 @@
     "objectColorCaps": {
       "label": "Schnittflächen in Objektfarbe",
       "tooltip": "Schnittflächen in Objektfarbe statt RGB einfärben"
+    },
+    "sections": {
+      "hint": "Klicke auf eine Fläche, um eine Schnittebene anzulegen. Ziehe einen Pfeil, um den Schnitt zu verschieben, ziehe seinen Fuß auf eine Fläche, um den Schnitt dorthin zu setzen. Escape bricht das Ziehen ab.",
+      "face": "Fläche {{number}}",
+      "position": "Lage der Ebene entlang ihrer Normalen",
+      "reverse": {
+        "label": "+/-",
+        "tooltip": "Ebene umkehren"
+      },
+      "remove": {
+        "label": "×",
+        "tooltip": "Ebene entfernen"
+      },
+      "limit": "Höchstens {{count}} aktive Ebenen",
+      "handle": "Pfeil ziehen verschiebt den Schnitt. Den runden Fuß auf eine Fläche ziehen setzt ihn dorthin. Escape bricht ab."
     }
   },
   "material": {

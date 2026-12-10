@@ -87,6 +87,21 @@
     "objectColorCaps": {
       "label": "Use object color caps",
       "tooltip": "Use object color caps instead of RGB"
+    },
+    "sections": {
+      "hint": "Click a face to add a section plane. Drag an arrow to move its cut, drag its base onto a face to snap the cut there. Escape cancels a drag.",
+      "face": "Face {{number}}",
+      "position": "Position of the plane along its normal",
+      "reverse": {
+        "label": "+/-",
+        "tooltip": "Reverse plane"
+      },
+      "remove": {
+        "label": "×",
+        "tooltip": "Remove plane"
+      },
+      "limit": "Active-plane limit: {{count}}",
+      "handle": "drag the arrow to move the cut. Drag the circular base onto a face to snap its position. Escape cancels."
     }
   },
   "material": {
