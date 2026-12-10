@@ -4,6 +4,7 @@
 
 import * as THREE from "three";
 import type { Vector3Tuple, QuaternionTuple } from "three";
+import type { AnnotationsData } from "../scene/annotations.js";
 
 // Re-export tuple types for external API use
 export type { Vector3Tuple, QuaternionTuple } from "three";
@@ -954,6 +955,8 @@ export interface Shapes {
   materials?:
     | Record<string, string | MaterialXMaterial | MaterialAppearance>
     | undefined;
+  /** Dimensions, labels and highlights drawn over the model (root node) */
+  annotations?: AnnotationsData | null | undefined;
 }
 
 // =============================================================================

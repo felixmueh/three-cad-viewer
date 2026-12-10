@@ -21,6 +21,7 @@ import { Grid } from "../scene/grid.js";
 import { AxesHelper } from "../scene/axes.js";
 import { OrientationMarker } from "../scene/orientation.js";
 import { PivotMarker } from "../scene/pivot-marker.js";
+import { createAnnotations } from "../scene/annotations.js";
 import { TreeView } from "../ui/treeview.js";
 import { escapeHtml } from "../ui/info.js";
 // TreeData and StateValue available if needed for tree manipulation
@@ -1840,6 +1841,18 @@ class Viewer {
 
     // Add studio floor group to scene (hidden by default, shown in enterStudioMode)
     scene.add(this._studioManager.floor.group);
+
+    // Dimensions, labels and highlights the host sent with the model
+    const annotations = createAnnotations(
+      shapes.annotations,
+      center,
+      this.bb_radius,
+      {
+        planes: clipping.clipPlanes,
+        intersection: () => this.state.get("clipIntersection") === true,
+      },
+    );
+    if (annotations !== null) scene.add(annotations);
 
     // Theme is already resolved ("light" or "dark") by ViewerState constructor
     const theme = this.state.get("theme");
