@@ -125,6 +125,28 @@ const CAP_OUTLINE_SETTLE_MS = 150;
  */
 export type LoopReason = "animation" | "tool" | "capture";
 
+/**
+ * How long the render loop keeps running after the last input while a measure or
+ * select tool is active. Long enough for what the input sets off to be drawn (a
+ * hover or selection highlight, the measurement panel finding its place), short
+ * enough that a page left alone with a tool on goes quiet within a second.
+ */
+const TOOL_LOOP_LINGER_MS = 1000;
+
+/**
+ * Input that may change what a tool draws. Listened for on the whole document:
+ * the measurement panel is dragged with document-level mouse events, and moving
+ * over the tree highlights faces.
+ */
+const TOOL_INPUT_EVENTS = [
+  "pointerdown",
+  "pointermove",
+  "pointerup",
+  "wheel",
+  "keydown",
+  "keyup",
+] as const;
+
 // =============================================================================
 // TYPE DEFINITIONS
 // =============================================================================
@@ -433,6 +455,12 @@ class Viewer {
   continueAnimation: boolean;
   /** Reasons for continuous rendering; the render loop runs while any is set. */
   private _loopReasons = new Set<LoopReason>();
+  /** The frame the render loop has requested, while one is pending. */
+  private _loopFrame: number | null = null;
+  /** Whether a measure or select tool is on, see {@link setToolActive}. */
+  private _toolActive = false;
+  /** Ends the tool's claim on the render loop {@link TOOL_LOOP_LINGER_MS} after input. */
+  private _toolLoopTimer: ReturnType<typeof setTimeout> | null = null;
   clipAction: THREE.AnimationAction | null;
 
   // Shape rendering
@@ -1061,7 +1089,8 @@ class Viewer {
       // would leave the pick buffer stale at the pre-zoom scale.
       const e = cam.matrixWorld.elements;
       const pe = cam.projectionMatrix.elements;
-      let camChanged = this._lastPickCam === null || this._lastPickProj === null;
+      let camChanged =
+        this._lastPickCam === null || this._lastPickProj === null;
       if (!camChanged) {
         for (let i = 0; i < 16; i++) {
           if (
@@ -1188,8 +1217,9 @@ class Viewer {
    * Start the animation loop
    */
   animate = (): void => {
+    this._loopFrame = null;
     if (this.continueAnimation) {
-      requestAnimationFrame(this.animate);
+      this._loopFrame = requestAnimationFrame(this.animate);
       this.rendered.controls.update();
       this.update(true, true);
     } else {
@@ -1213,6 +1243,54 @@ class Viewer {
     const run = this._loopReasons.size > 0;
     if (run !== this.hasAnimationLoop) this.toggleAnimationLoop(run);
   }
+
+  /**
+   * Switch the tools' claim on the render loop on or off: a measure or select tool
+   * is on. The tools draw what changes under the user's hands (hover and selection
+   * highlights, the measurement panel with its arrows), and used to keep the render
+   * loop running for as long as one was on. A page left alone with a tool on then
+   * drew the whole scene and read the id buffer back on every display frame (about
+   * 300 ms of GPU time per second for a 300-part assembly, 30 % of a laptop GPU).
+   * Now input and tool responses run the loop, and it stops
+   * {@link TOOL_LOOP_LINGER_MS} after the last of them.
+   * @param active - whether a tool is on.
+   */
+  setToolActive(active: boolean): void {
+    if (active !== this._toolActive) {
+      this._toolActive = active;
+      for (const type of TOOL_INPUT_EVENTS) {
+        if (active) {
+          document.addEventListener(type, this._keepToolLoop, {
+            capture: true,
+            passive: true,
+          });
+        } else {
+          document.removeEventListener(type, this._keepToolLoop, {
+            capture: true,
+          });
+        }
+      }
+    }
+    if (active) {
+      this._keepToolLoop();
+    } else {
+      this._endToolLoop();
+    }
+  }
+
+  /** Input or a tool response while a tool is on: run the loop a while longer. */
+  private _keepToolLoop = (): void => {
+    if (!this._toolActive) return;
+    this.setLoopReason("tool", true);
+    if (this._toolLoopTimer !== null) clearTimeout(this._toolLoopTimer);
+    this._toolLoopTimer = setTimeout(this._endToolLoop, TOOL_LOOP_LINGER_MS);
+  };
+
+  private _endToolLoop = (): void => {
+    if (this._toolLoopTimer !== null) clearTimeout(this._toolLoopTimer);
+    this._toolLoopTimer = null;
+    this.setLoopReason("tool", false);
+  };
 
   /**
    * Run the render loop only while the animation plays. When it stops (pause,
@@ -1241,7 +1319,10 @@ class Viewer {
       this.hasAnimationLoop = true;
       this.rendered.controls.removeChangeListener();
       console.debug("three-cad-viewer: Change listener removed");
-      this.animate();
+      // A loop stopped and started again within one frame still has its frame
+      // pending, and continues with it. Starting another would draw every frame
+      // twice for as long as the loop runs.
+      if (this._loopFrame === null) this.animate();
       console.debug("three-cad-viewer: Animation loop started");
     } else {
       if (this.hasAnimationLoop) {
@@ -1336,6 +1417,7 @@ class Viewer {
    */
   dispose(): void {
     this.setSpaceMouse(false);
+    this.setToolActive(false);
     this.clear();
 
     this._capOutline?.dispose();
@@ -1403,8 +1485,10 @@ class Viewer {
       // Hide the topo filter (+ detach its shortcuts) for a clean cleared canvas.
       this.display.shapeFilterDropDownMenu.show(false);
 
-      // stop animation
+      // stop animation (a tool that stays on starts it again with the next input)
       this._loopReasons.clear();
+      if (this._toolLoopTimer !== null) clearTimeout(this._toolLoopTimer);
+      this._toolLoopTimer = null;
       this.hasAnimationLoop = false;
       this.continueAnimation = false;
 
@@ -1898,10 +1982,7 @@ class Viewer {
     // camera; sized to the canvas. Re-rendered lazily and clip-synced in update().
     this.idPicker = new IdPicker(this.renderer, nestedGroup.registry);
     this.idPicker.attach(scene, camera);
-    this.idPicker.setSize(
-      this.state.get("cadWidth"),
-      this.state.get("height"),
-    );
+    this.idPicker.setSize(this.state.get("cadWidth"), this.state.get("height"));
     // Scale the pick depth bias to the scene so it stays a small constant world
     // distance (independent of the camera near/far spread — see IdPicker.setSceneRadius).
     this.idPicker.setSceneRadius(this.bb_radius);
@@ -2022,7 +2103,10 @@ class Viewer {
       this.setClipNormal(1, clipNormal1, clipSlider1, true);
       this.setClipNormal(2, clipNormal2, clipSlider2, true);
       this.setClipIntersection(viewerOptions.clipIntersection ?? false, true);
-      this.setClipObjectColorCaps(viewerOptions.clipObjectColors ?? false, true);
+      this.setClipObjectColorCaps(
+        viewerOptions.clipObjectColors ?? false,
+        true,
+      );
       this.setClipPlaneHelpers(viewerOptions.clipPlaneHelpers ?? false, true);
     } finally {
       this._suppressUpdate = false;
@@ -2804,6 +2888,8 @@ class Viewer {
   handleBackendResponse = (response: BackendResponse): void => {
     if (isToolResponse(response)) {
       this.cadTools.handleResponse(response);
+      // The answer arrives without input: draw it.
+      this._keepToolLoop();
     }
   };
 
@@ -4050,7 +4136,6 @@ class Viewer {
     );
     this._applyCurrentSettings(newPaths);
 
-
     if (options.skipBounds) {
       this._treeNeedsRebuild = true;
       return path;
@@ -4125,7 +4210,6 @@ class Viewer {
       const name = path.substring(path.lastIndexOf("/") + 1);
       parentShapes.parts = parentShapes.parts.filter((p) => p.name !== name);
     }
-
 
     if (options.skipBounds) {
       // Defer disposal: keep materials alive so WebGL shader programs stay
@@ -4411,7 +4495,6 @@ class Viewer {
       nestedGroup.setClipPlanes(clipping.clipPlanes);
       this.display.setSliderLimits(newCSize);
     }
-
 
     // Rebuild treeview if parts were added or removed in this batch
     if (this._treeNeedsRebuild) {
