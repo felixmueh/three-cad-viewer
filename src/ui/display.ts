@@ -1981,7 +1981,7 @@ class Display {
     if (flag && this.viewer.isStudioActive) {
       return;
     }
-    this.viewer.setLoopReason("tool", flag);
+    this.viewer.setToolActive(flag);
 
     if (flag) {
       // Delegate state mutations to Viewer
