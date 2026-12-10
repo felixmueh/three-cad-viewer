@@ -31,6 +31,7 @@ import type { Viewer } from "../core/viewer.js";
 import type { ObjectGroup } from "../scene/objectgroup.js";
 import type { ViewerState } from "../core/viewer-state.js";
 import { isClipIndex, CollapseState } from "../core/types.js";
+import { SectionPlanes } from "./section-planes.js";
 import type { Vector3Tuple } from "three";
 import type { ActiveTab, ThemeInput, ClipIndex } from "../core/types.js";
 import type { CameraDirection } from "../camera/camera.js";
@@ -360,6 +361,8 @@ class Display {
 
   // Sliders
   clipSliders: Slider[] | null;
+  /** Face-based section planes of the Clip tab (set in setupUI). */
+  sectionPlanes: SectionPlanes | null = null;
   ambientlightSlider: Slider | undefined;
   directionallightSlider: Slider | undefined;
   metalnessSlider: Slider | undefined;
@@ -929,6 +932,9 @@ class Display {
 
     listeners.dispose();
 
+    this.sectionPlanes?.dispose();
+    this.sectionPlanes = null;
+
     // Dispose toolbar and all its buttons/ellipses
     this.cadTool.dispose();
 
@@ -1184,6 +1190,15 @@ class Display {
 
     // Attach the canvas element to the CAD view
     this.attachCanvas(canvasElement);
+
+    this.sectionPlanes = new SectionPlanes(
+      viewer,
+      this.t,
+      this.cadView,
+      this.cadClip,
+      canvasElement,
+      this.getElement("tcv_clip_reset"),
+    );
 
     // Theme
     if (this.theme === "browser") {

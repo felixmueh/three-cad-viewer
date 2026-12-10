@@ -87,6 +87,21 @@
     "objectColorCaps": {
       "label": "使用对象颜色端盖",
       "tooltip": "用对象颜色端盖代替 RGB"
+    },
+    "sections": {
+      "hint": "点击一个面以添加剖切平面。拖动箭头移动剖切，将其底座拖到面上可将剖切对齐到该处。按 Esc 取消拖动。",
+      "face": "面 {{number}}",
+      "position": "平面沿其法线的位置",
+      "reverse": {
+        "label": "+/-",
+        "tooltip": "反转平面"
+      },
+      "remove": {
+        "label": "×",
+        "tooltip": "移除平面"
+      },
+      "limit": "活动平面上限：{{count}}",
+      "handle": "拖动箭头移动剖切。将圆形底座拖到面上以对齐位置。按 Esc 取消。"
     }
   },
   "material": {
