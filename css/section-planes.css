@@ -1,0 +1,101 @@
+/* Face-based section planes (src/ui/section-planes.ts) */
+
+/* The face list replaces the three fixed X/Y/Z plane rows. */
+.tcv_section_mode > .tcv_slider_group {
+  display: none;
+}
+
+.tcv_section_planes {
+  margin-bottom: var(--tcv-ui-row-gap);
+}
+
+.tcv_section_hint {
+  display: block;
+  font-size: 11px;
+  opacity: 0.75;
+  margin-bottom: 4px;
+  white-space: normal;
+}
+
+/* Six rows, then the list scrolls. */
+.tcv_section_list {
+  max-height: 252px;
+  overflow-y: auto;
+}
+
+.tcv_section_row {
+  padding: 2px 2px 3px;
+  border-left: 2px solid transparent;
+}
+
+.tcv_section_row.tcv_section_selected {
+  border-left-color: rgb(226, 173, 65);
+}
+
+.tcv_section_row > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tcv_section_name {
+  flex: 1;
+}
+
+.tcv_section_button {
+  min-width: 22px;
+  padding: 0 4px;
+}
+
+.tcv_section_row .tcv_clip_slider {
+  flex: 1;
+  min-width: 40px;
+}
+
+.tcv_section_input {
+  width: 64px;
+}
+
+.tcv_section_message {
+  display: block;
+  min-height: 0;
+  font-size: 11px;
+  color: rgb(200, 120, 20);
+}
+
+.tcv_section_overlay {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 50;
+}
+
+.tcv_section_handle_arrow,
+.tcv_section_handle_base {
+  pointer-events: all;
+}
+
+.tcv_section_handle_arrow {
+  cursor: grab;
+}
+
+.tcv_section_handle_base {
+  cursor: crosshair;
+}
+
+.tcv_section_handle_dragging .tcv_section_handle_arrow {
+  cursor: grabbing;
+}
+
+.tcv_section_toast {
+  display: none;
+  position: absolute;
+  z-index: 60;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 12px;
+  background: rgba(40, 40, 40, 0.85);
+  color: white;
+  pointer-events: none;
+  white-space: nowrap;
+}
