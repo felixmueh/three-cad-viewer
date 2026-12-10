@@ -56,6 +56,8 @@ class Controls {
   holroyd: boolean;
   controls!: ControlsInstance; // Initialized in constructor via initOrbitControls/initTrackballControls
   currentUpdateCallback: (() => void) | null;
+  /** Set while a SpaceMouse moves the camera, see {@link setDeviceMotion}. */
+  private _deviceMotion = false;
 
   /**
    * Create Camera Controls.
@@ -269,7 +271,18 @@ class Controls {
   isInteracting(): boolean {
     // Both OrbitControls and TrackballControls use state = -1 for NONE (not interacting)
     // Any other state value means the user is actively dragging
-    return this.controls.state !== -1;
+    return this.controls.state !== -1 || this._deviceMotion;
+  }
+
+  /**
+   * Count camera motion from another input device, a SpaceMouse, as an
+   * interaction, like a drag: hover picking pauses while it lasts. Picking
+   * re-renders the id buffer and reads it back from the GPU on every frame in
+   * which the camera moved, which a drag never pays.
+   * @param active - whether the device is moving the camera.
+   */
+  setDeviceMotion(active: boolean): void {
+    this._deviceMotion = active;
   }
 
   /**
