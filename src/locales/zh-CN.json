@@ -24,6 +24,14 @@
     "help": "帮助",
     "shortcut": "{{tooltip}} › {{key}}"
   },
+  "viewCube": {
+    "front": "前",
+    "rear": "后",
+    "left": "左",
+    "right": "右",
+    "top": "上",
+    "bottom": "下"
+  },
   "panel": {
     "tools": "工具",
     "info": "信息"

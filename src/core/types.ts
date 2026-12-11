@@ -305,6 +305,11 @@ export interface DisplayOptions {
   /** Show studio tool (default: true) */
   studioTool?: boolean;
   /**
+   * Show a view cube in the CAD view's corner instead of the preset view
+   * buttons in the toolbar (default: true)
+   */
+  viewCube?: boolean;
+  /**
    * Use an external (Python/`ocp_vscode`) measurement backend (default: false).
    * When false, the built-in TypeScript mesh-based measurement backend answers
    * measurements locally — so measure works without a backend connection.

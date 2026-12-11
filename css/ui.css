@@ -1130,3 +1130,63 @@ input[type="button"] {
 .tcv_tick_size_value {
   padding: 3px;
 }
+
+/* View cube: top right of the CAD view, under the shape filter's pill. It is the
+   view's first child without a z-index, so the filter's open list and the help
+   paint over it. The body is a zero-size point at the centre that the cube's
+   faces turn around. */
+.tcv_view_cube {
+  position: absolute;
+  top: 22px;
+  right: 4px;
+  width: 104px;
+  height: 104px;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.tcv_view_cube_body {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+}
+
+.tcv_view_cube_face {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 1fr 3fr 1fr;
+  grid-template-rows: 1fr 3fr 1fr;
+  border: 1px solid var(--tcv-bg-pressed-border-color);
+  background-color: var(--tcv-view-cube-color);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  pointer-events: auto;
+}
+
+.tcv_view_cube_label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--tcv-font-color);
+  pointer-events: none;
+}
+
+.tcv_view_cube_cell {
+  cursor: pointer;
+}
+
+.tcv_view_cube_cell.tcv_view_cube_hover {
+  background-color: var(--tcv-view-cube-hover-color);
+}

@@ -1153,6 +1153,7 @@ class Viewer {
       );
       this.rendered.orientationMarker.render(this.renderer);
     }
+    this.display.viewCube?.update(this.rendered.camera.getQuaternion());
 
     if (this.animation) {
       this.animation.update();
@@ -1848,6 +1849,8 @@ class Viewer {
     // set up the orientation marker
     //
 
+    this.display.viewCube?.setUpMode(camera.up);
+
     const orientationMarker = new OrientationMarker(
       80,
       80,
@@ -1966,6 +1969,7 @@ class Viewer {
     if (!this.state.get("tools")) {
       this.display.showToolsPanel(false);
       this.rendered.orientationMarker.setVisible(false);
+      this.display.viewCube?.setVisible(false);
     }
 
     // New model: reset the topo filter to "All" and show it for B-rep. The filter is
@@ -2109,6 +2113,32 @@ class Viewer {
   ): void => {
     this.rendered.camera.target = new THREE.Vector3(...this.bbox!.center());
     this.rendered.camera.presetCamera(dir, zoom);
+    this.rendered.controls.setTarget(this.rendered.camera.target);
+    this.update(true, notify);
+  };
+
+  /**
+   * Move the camera to look at the model's centre from `direction`, as the
+   * preset views do, keeping the up axis upright: e.g. [1, -1, 0] views a Z-up
+   * model from its front-right edge, [1, -1, 1] is the iso view.
+   * @param direction - from the centre towards the camera; need not be unit length.
+   * @param zoom - zoom value; null keeps the current one.
+   * @param notify - whether to send notification or not.
+   * @public
+   */
+  setViewDirection = (
+    direction: Vector3Tuple | THREE.Vector3,
+    zoom: number | null = null,
+    notify: boolean = true,
+  ): void => {
+    const dir = Array.isArray(direction)
+      ? new THREE.Vector3(...direction)
+      : direction.clone();
+    if (!(dir.lengthSq() > 0)) {
+      throw new Error("The view direction must not be zero");
+    }
+    this.rendered.camera.target = new THREE.Vector3(...this.bbox!.center());
+    this.rendered.camera.viewFrom(dir, zoom);
     this.rendered.controls.setTarget(this.rendered.camera.target);
     this.update(true, notify);
   };
@@ -4992,16 +5022,7 @@ class Viewer {
     if (direction === null) {
       capture.presetCamera(view as CameraDirection, zoom);
     } else {
-      const up = capture.getCamera().up.clone().normalize();
-      const along = direction.clone().normalize().dot(up);
-      if (Math.abs(along) > 0.9999) {
-        // Looking along the up axis leaves lookAt without a roll: the top and
-        // bottom presets carry their own rotation for exactly this.
-        capture.presetCamera(along > 0 ? "top" : "bottom", zoom);
-      } else {
-        capture.setupCamera(true, direction, null, zoom);
-        capture.lookAtTarget();
-      }
+      capture.viewFrom(direction, zoom);
     }
     const camera = capture.getCamera();
     camera.updateMatrixWorld();

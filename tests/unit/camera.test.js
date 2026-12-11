@@ -158,6 +158,50 @@ describe("Camera", () => {
     });
   });
 
+  describe("viewFrom", () => {
+    test("looks at the target from a direction, Z kept up", () => {
+      const camera = new Camera(800, 600, 100, [1, 2, 3], true, "Z");
+      camera.viewFrom(new THREE.Vector3(1, -1, 0));
+
+      const offset = camera.getPosition().clone().sub(camera.target);
+      expect(offset.clone().normalize().toArray()).toEqual(
+        new THREE.Vector3(1, -1, 0).normalize().toArray(),
+      );
+      expect(offset.length()).toBeCloseTo(camera.camera_distance);
+      // Screen up stays in the plane of Z and the view direction.
+      const screenUp = new THREE.Vector3(0, 1, 0).applyQuaternion(
+        camera.getQuaternion(),
+      );
+      expect(screenUp.z).toBeCloseTo(1);
+    });
+
+    test("along the up axis it takes the top or bottom preset", () => {
+      const camera = new Camera(800, 600, 100, [0, 0, 0], true, "Z");
+      const preset = new Camera(800, 600, 100, [0, 0, 0], true, "Z");
+
+      camera.viewFrom(new THREE.Vector3(0, 0, 2));
+      preset.presetCamera("top");
+      expect(
+        camera.getQuaternion().angleTo(preset.getQuaternion()),
+      ).toBeCloseTo(0);
+
+      camera.viewFrom(new THREE.Vector3(0, 0, -1));
+      preset.presetCamera("bottom");
+      expect(
+        camera.getQuaternion().angleTo(preset.getQuaternion()),
+      ).toBeCloseTo(0);
+    });
+
+    test("keeps the zoom unless given one", () => {
+      const camera = new Camera(800, 600, 100, [0, 0, 0], true, "Z");
+      camera.setZoom(2);
+      camera.viewFrom(new THREE.Vector3(1, 1, 1));
+      expect(camera.getZoom()).toBe(2);
+      camera.viewFrom(new THREE.Vector3(1, 1, 1), 3);
+      expect(camera.getZoom()).toBe(3);
+    });
+  });
+
   describe("presetCamera", () => {
     test("sets iso position for z_up", () => {
       const camera = new Camera(800, 600, 100, [0, 0, 0], true, "Z");

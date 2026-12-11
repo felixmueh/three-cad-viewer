@@ -75,6 +75,33 @@ const cameraUp: Record<UpMode, [number, number, number]> = {
   legacy: [0, 0, 1],
 };
 
+/** The up modes by the `up` option's value: "Y", "Z" or "L" (legacy). */
+const UP_MODES: Record<string, UpMode> = {
+  Y: "y_up",
+  Z: "z_up",
+  L: "legacy",
+};
+
+/**
+ * The camera's rotation in the preset view `dir`: what {@link Camera.presetCamera}
+ * sets, without a camera. The preset's view direction is the rotation's -Z, its
+ * screen right +X and screen up +Y.
+ */
+function presetQuaternion(up: UpMode, dir: CameraDirection): THREE.Quaternion {
+  const preset = defaultDirections[up][dir];
+  if (preset.quat != null) return preset.quat.clone();
+  const camera = new THREE.PerspectiveCamera();
+  camera.up.set(...cameraUp[up]);
+  camera.position.copy(preset.pos);
+  camera.lookAt(0, 0, 0);
+  return camera.quaternion.clone();
+}
+
+/** The direction from the target towards the camera in the preset view `dir`. */
+function presetDirection(up: UpMode, dir: CameraDirection): THREE.Vector3 {
+  return defaultDirections[up][dir].pos.clone().normalize();
+}
+
 /**
  * Manages orthographic and perspective cameras for the viewer.
  *
@@ -138,14 +165,9 @@ class Camera {
     ortho: boolean,
     up: UpDirection,
   ) {
-    const mapping: Record<string, UpMode> = {
-      Y: "y_up",
-      Z: "z_up",
-      L: "legacy",
-    };
     this.target = new THREE.Vector3(...target);
     this.ortho = ortho;
-    this.up = mapping[up] || "z_up";
+    this.up = UP_MODES[up] || "z_up";
     this.yaxis = new THREE.Vector3(0, 1, 0);
     this.zaxis = new THREE.Vector3(0, 0, 1);
 
@@ -335,6 +357,28 @@ class Camera {
   }
 
   /**
+   * Move the camera to look at the target from `direction`, keeping the up axis
+   * upright, e.g. (1, -1, 0) for the front-right edge of a Z-up model. Looking
+   * along the up axis leaves lookAt without a roll, so that case takes the top or
+   * bottom preset, which carries its own rotation.
+   * @param direction - from the target towards the camera; need not be unit length.
+   * @param zoom - zoom value; null keeps the current one.
+   */
+  viewFrom(direction: THREE.Vector3, zoom: number | null = null): void {
+    const up = this.camera.up.clone().normalize();
+    const along = direction.clone().normalize().dot(up);
+    if (Math.abs(along) > 0.9999) {
+      this.presetCamera(along > 0 ? "top" : "bottom", zoom);
+      return;
+    }
+    if (zoom == null) {
+      zoom = this.camera.zoom;
+    }
+    this.setupCamera(true, direction, null, zoom);
+    this.lookAtTarget();
+  }
+
+  /**
    * Return current zoom value.
    * @returns zoom value.
    */
@@ -467,5 +511,11 @@ class Camera {
   }
 }
 
-export { Camera, CAMERA_DIRECTIONS, isCameraDirection };
+export {
+  Camera,
+  CAMERA_DIRECTIONS,
+  isCameraDirection,
+  presetDirection,
+  presetQuaternion,
+};
 export type { CameraDirection, UpMode };
