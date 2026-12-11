@@ -388,6 +388,15 @@ describe("Show all", () => {
     }
   });
 
+  test("the toolbar's transparency button ends the ghosting", async () => {
+    const viewer = await setup();
+    treeAction(viewer, CONE, "Make others transparent");
+    viewer.setTransparent(false);
+    expect(transparentLeaves(viewer)).toEqual([]);
+    const box = viewer.rendered.nestedGroup.groups[BOX];
+    expect(box.edgeMaterial.opacity).toBe(1);
+  });
+
   test("keeps the toolbar's transparency", async () => {
     const viewer = await setup();
     viewer.setTransparent(true);

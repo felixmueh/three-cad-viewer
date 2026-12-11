@@ -2730,11 +2730,7 @@ class Viewer {
         enabled: true,
         action: () => {
           // Every part opaque again, or transparent if the toolbar says so
-          const nestedGroup = this.rendered.nestedGroup;
-          for (const group of Object.values(nestedGroup.groups)) {
-            if (group instanceof ObjectGroup) this._fadeEdges(group, false);
-          }
-          nestedGroup.setTransparent(this.state.get("transparent"));
+          this._unghost();
           treeview.showAll();
         },
       },
@@ -2780,6 +2776,15 @@ class Viewer {
       }
     }
     this.update(this.updateMarker);
+  }
+
+  /** End all ghosting: every part as the toolbar's transparency says. */
+  private _unghost(): void {
+    const nestedGroup = this.rendered.nestedGroup;
+    for (const group of Object.values(nestedGroup.groups)) {
+      if (group instanceof ObjectGroup) this._fadeEdges(group, false);
+    }
+    nestedGroup.setTransparent(this.state.get("transparent"));
   }
 
   /** Fade a ghosted part's edges, or give them their full strength back. */
@@ -3156,7 +3161,8 @@ class Viewer {
    */
   setTransparent = (flag: boolean, notify: boolean = true): void => {
     this.state.set("transparent", flag, notify);
-    this.rendered.nestedGroup.setTransparent(flag);
+    // Also ends the context menu's ghosting of single parts
+    this._unghost();
     this.update(this.updateMarker);
   };
 
