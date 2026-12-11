@@ -2782,6 +2782,8 @@ class Viewer {
     const ghosting = node !== null && !this._studioManager.isActive;
     // A node that is all transparent already gets the way back instead
     const opaque = ghosting && path !== null && this._allTransparent(path);
+    const othersOpaque =
+      ghosting && path !== null && this._allTransparent(path, true);
     this._contextMenu.open(clientX, clientY, [
       {
         label: t("contextMenu.hide"),
@@ -2818,10 +2820,20 @@ class Viewer {
         },
       },
       {
-        label: t("contextMenu.othersTransparent"),
+        label: t(
+          othersOpaque
+            ? "contextMenu.othersOpaque"
+            : "contextMenu.othersTransparent",
+        ),
         enabled: ghosting,
         action: () => {
-          if (path !== null) this._ghost(path, true);
+          if (path === null) return;
+          // The way back leaves the node itself as it is
+          if (othersOpaque) {
+            this._makeOpaque(path, true);
+          } else {
+            this._ghost(path, true);
+          }
         },
       },
       {
