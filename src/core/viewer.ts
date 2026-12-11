@@ -2688,6 +2688,8 @@ class Viewer {
       node.state.some((s) => s === States.selected || s === States.mixed);
     // Studio's materials are shared between parts: no transparency per part
     const ghosting = node !== null && !this._studioManager.isActive;
+    // A node that is all transparent already gets the way back instead
+    const opaque = ghosting && path !== null && this._allTransparent(path);
     this._contextMenu.open(clientX, clientY, [
       {
         label: t("contextMenu.hide"),
@@ -2712,10 +2714,15 @@ class Viewer {
         },
       },
       {
-        label: t("contextMenu.transparent"),
+        label: t(opaque ? "contextMenu.opaque" : "contextMenu.transparent"),
         enabled: ghosting,
         action: () => {
-          if (path !== null) this._ghost(path, false);
+          if (path === null) return;
+          if (opaque) {
+            this._makeOpaque(path);
+          } else {
+            this._ghost(path, false);
+          }
         },
       },
       {
@@ -2774,6 +2781,45 @@ class Viewer {
         group.setTransparent(ghost);
         this._fadeEdges(group, ghost);
       }
+    }
+    this.update(this.updateMarker);
+  }
+
+  /**
+   * Whether every part of the tree node `path`, or with `others` every part
+   * outside it, is transparent; false when there is no such part. Ghosted and
+   * transparent through the toolbar's button count alike, as they look alike:
+   * with the button on, the menu offers to make the clicked part opaque.
+   */
+  private _allTransparent(path: string, others: boolean = false): boolean {
+    let found = false;
+    const groups = this.rendered.nestedGroup.groups;
+    for (const key in groups) {
+      const group = groups[key];
+      if (!(group instanceof ObjectGroup)) continue;
+      const inside = key === path || key.startsWith(`${path}/`);
+      if (inside === others) continue;
+      if (!group.transparent) return false;
+      found = true;
+    }
+    return found;
+  }
+
+  /**
+   * Make the parts of the tree node `path`, or with `others` every part
+   * outside it, opaque again with their edges at full strength: the way back
+   * from {@link _ghost}, and out of the toolbar's transparency for these parts
+   * alone (the button stays on; pressing it sets all parts alike again).
+   */
+  private _makeOpaque(path: string, others: boolean = false): void {
+    const groups = this.rendered.nestedGroup.groups;
+    for (const key in groups) {
+      const group = groups[key];
+      if (!(group instanceof ObjectGroup)) continue;
+      const inside = key === path || key.startsWith(`${path}/`);
+      if (inside === others) continue;
+      group.setTransparent(false);
+      this._fadeEdges(group, false);
     }
     this.update(this.updateMarker);
   }
