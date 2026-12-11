@@ -178,14 +178,16 @@ export function componentSignature(
   return parts.join(" ");
 }
 
-/** The distinct vertices of a face's tessellation. */
+/**
+ * The vertices of a face's triangles. The position pool may be shared with the
+ * other faces of the solid, so only the vertices the triangles use count.
+ */
 function vertices(geom: MeshComponentGeometry): THREE.Vector3[] {
   const p = geom.positions;
-  const out: THREE.Vector3[] = [];
-  for (let i = 0; i + 2 < p.length; i += 3) {
-    out.push(new THREE.Vector3(p[i], p[i + 1], p[i + 2]));
-  }
-  return out;
+  const used = new Set(geom.indices ?? []);
+  return [...used].map(
+    (i) => new THREE.Vector3(p[3 * i], p[3 * i + 1], p[3 * i + 2]),
+  );
 }
 
 /** Unit normals of a face's triangles, the largest triangle first. */
@@ -258,7 +260,7 @@ function fitSphere(
   const m = new THREE.Matrix4();
   const e = m.elements;
   e.fill(0);
-  const rhs = new THREE.Vector4();
+  const rhs = new THREE.Vector4(0, 0, 0, 0);
   for (const q of pts) {
     const row = [2 * q.x, 2 * q.y, 2 * q.z, 1];
     const b = q.lengthSq();
