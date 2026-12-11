@@ -511,5 +511,15 @@
         "input": "{{esc}}"
       }
     }
+  },
+  "contextMenu": {
+    "hide": "Ausblenden",
+    "hideOthers": "Alle anderen ausblenden",
+    "transparent": "Transparent machen",
+    "othersTransparent": "Andere transparent machen",
+    "showAll": "Alle einblenden",
+    "copyForAgent": "Für Agent kopieren",
+    "copied": "Für Agent kopiert: {{name}}",
+    "background": "Ansicht"
   }
 }

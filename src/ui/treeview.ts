@@ -52,6 +52,11 @@ type PickHandler = (
 type UpdateHandler = (flag: boolean) => void;
 type NotificationHandler = () => void;
 type HoverHandler = (path: string | null) => void;
+type ContextMenuHandler = (
+  path: string,
+  clientX: number,
+  clientY: number,
+) => void;
 type ColorGetter = (path: string) => string | null;
 
 /**
@@ -70,6 +75,7 @@ class TreeView {
   linkIcons: boolean;
   debug: boolean;
   hoverHandler: HoverHandler | null;
+  contextMenuHandler: ContextMenuHandler | null;
   model: TreeModel | null;
   container: HTMLUListElement | null;
   lastLabel: HTMLElement | null;
@@ -94,6 +100,8 @@ class TreeView {
    * @param linkIcons - Whether icon 0 and 1 are linked.
    * @param debug - Enable debug logging.
    * @param hoverHandler - Callback for label hover (node path, or null on leave).
+   * @param contextMenuHandler - Callback for a plain right-click on a label (node
+   *   path and client position); without it a right-click acts as a click.
    */
   constructor(
     tree: TreeData,
@@ -107,6 +115,7 @@ class TreeView {
     linkIcons: boolean,
     debug: boolean = false,
     hoverHandler: HoverHandler | null = null,
+    contextMenuHandler: ContextMenuHandler | null = null,
   ) {
     this.tree = tree;
     this.scrollContainer = scrollContainer;
@@ -119,6 +128,7 @@ class TreeView {
     this.linkIcons = linkIcons;
     this.debug = debug;
     this.hoverHandler = hoverHandler;
+    this.contextMenuHandler = contextMenuHandler;
 
     this.model = null;
     this.container = null;
@@ -477,7 +487,14 @@ class TreeView {
     label.oncontextmenu = (e) => {
       e.preventDefault();
       e.stopPropagation();
-      this.handleLabelClick(node, e);
+      // With a modifier this is a click: macOS turns Ctrl+click into a
+      // right-click, and the keymap may put pick modifiers on Ctrl.
+      const modifier = e.ctrlKey || e.shiftKey || e.altKey || e.metaKey;
+      if (this.contextMenuHandler !== null && !modifier) {
+        this.contextMenuHandler(this.getNodePath(node), e.clientX, e.clientY);
+      } else {
+        this.handleLabelClick(node, e);
+      }
     };
     label.onclick = (e) => {
       e.stopPropagation();

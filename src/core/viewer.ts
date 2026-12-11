@@ -21,7 +21,8 @@ import { Grid } from "../scene/grid.js";
 import { AxesHelper } from "../scene/axes.js";
 import { OrientationMarker } from "../scene/orientation.js";
 import { PivotMarker } from "../scene/pivot-marker.js";
-import { TreeView } from "../ui/treeview.js";
+import { TreeView, States } from "../ui/treeview.js";
+import { ContextMenu } from "../ui/context-menu.js";
 import { escapeHtml } from "../ui/info.js";
 // TreeData and StateValue available if needed for tree manipulation
 import { Timer } from "../utils/timer.js";
@@ -74,8 +75,14 @@ import { CapOutlinePass } from "../rendering/cap-outline.js";
 import { type PickedComponent } from "../rendering/picked.js";
 import {
   PickingController,
+  type ContextMenuTarget,
   type PickedComponentRef,
 } from "./picking-controller.js";
+import {
+  agentReference,
+  type ReferencedComponent,
+  type ReferencedCut,
+} from "./agent-reference.js";
 import { StudioManager } from "./studio-manager.js";
 import { ViewerState } from "./viewer-state.js";
 import { logger } from "../utils/logger.js";
@@ -490,6 +497,9 @@ class Viewer {
   // All pointer-driven picking (hover/select/double-click + selection state).
   pickingController: PickingController;
 
+  /** The right-click menu on parts, see {@link openContextMenu}. */
+  private _contextMenu: ContextMenu;
+
   // Studio mode orchestration (owns composer, floor, shadow lights, env manager)
   private _studioManager!: StudioManager;
 
@@ -560,6 +570,7 @@ class Viewer {
     this.hasAnimationLoop = false;
 
     this.display = display;
+    this._contextMenu = new ContextMenu(display.container);
 
     if (options.keymap) {
       this.setKeyMap({
@@ -1070,6 +1081,9 @@ class Viewer {
       }
       this._lastPickCam = e.slice();
       this._lastPickProj = pe.slice();
+      // The context menu belongs to the view it was opened in: a camera move
+      // (drag, wheel, view button, another input device) closes it.
+      if (camChanged) this._contextMenu.close();
 
       const planes = this.renderer.localClippingEnabled
         ? this.rendered.clipping.clipPlanes
@@ -1330,6 +1344,7 @@ class Viewer {
    * @public
    */
   dispose(): void {
+    this._contextMenu.dispose();
     this.clear();
 
     this._capOutline?.dispose();
@@ -1388,6 +1403,8 @@ class Viewer {
    */
   clear(): void {
     this._cancelCapOutline();
+    // Its entries name parts of the model that goes away
+    this._contextMenu.close();
     if (this._rendered) {
       // Drop selection state + hover cache + status line — a PickedComponent may hold
       // a HighlightController / ObjectGroup that this clear() disposes; a stale
@@ -1580,6 +1597,7 @@ class Viewer {
       this.state.get("newTreeBehavior"),
       false,
       this.handleTreeHover,
+      this.openTreeContextMenu,
     );
 
     this.display.clearCadTree();
@@ -2580,9 +2598,7 @@ class Viewer {
       if (shift && meta) {
         this.removeLastBbox();
         if (tree) {
-          this.rendered.treeview.hideAll();
-          const showEdges = this._studioManager.isActive ? 0 : 1;
-          this.setState(id, [1, showEdges], nodeType ?? "leaf");
+          this._isolate(id, nodeType ?? "leaf");
         } else {
           if (point !== null) {
             this.setCameraTarget(point);
@@ -2595,9 +2611,7 @@ class Viewer {
         }
       } else if (shift) {
         this.removeLastBbox();
-        this.rendered.treeview.hideAll();
-        const showEdges = this._studioManager.isActive ? 0 : 1;
-        this.setState(id, [1, showEdges], nodeType ?? "leaf");
+        this._isolate(id, nodeType ?? "leaf");
         const center = boundingBox.center();
         this.setCameraTarget(new THREE.Vector3(...center));
         this.display.showCenterInfo(center);
@@ -2624,6 +2638,213 @@ class Viewer {
     }
     this.update(true);
   };
+
+  /**
+   * Show only the tree node `id` (a leaf or a whole subtree): hide everything, then
+   * show the node with its edges (without them in Studio, which shows no edges).
+   * The shift (isolate) pick and the context menu's "Hide all others".
+   */
+  private _isolate(id: string, nodeType: string = "leaf"): void {
+    this.rendered.treeview.hideAll();
+    const showEdges = this._studioManager.isActive ? 0 : 1;
+    this.setState(id, [1, showEdges], nodeType);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Context Menu
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Open the right-click menu for a part (a leaf picked in the canvas, with the
+   * face, edge or vertex under the cursor, or any row of the tree), or for the
+   * background when `target` is null. Visibility goes through the tree's states,
+   * like the checkboxes, so the tree, the canvas and the host's state
+   * notifications stay in step. PickHost member.
+   * @param target - the part, or null for the background.
+   * @param clientX - horizontal client coordinate of the click.
+   * @param clientY - vertical client coordinate of the click.
+   */
+  openContextMenu = (
+    target: ContextMenuTarget | null,
+    clientX: number,
+    clientY: number,
+  ): void => {
+    if (!this.ready) return;
+    const treeview = this.rendered.treeview;
+    const path = target?.path ?? null;
+    const node = path === null ? null : treeview.findNodeByPath(path);
+    const t = this.display.t;
+    // TODO: keep the node highlighted while the menu is open. Today the canvas
+    // keeps the hover highlight of the right-click only until the next render,
+    // and a tree row loses its highlight when the mouse moves on to the menu.
+    const shown =
+      node !== null &&
+      node.state.some((s) => s === States.selected || s === States.mixed);
+    // Studio's materials are shared between parts: no transparency per part
+    const ghosting = node !== null && !this._studioManager.isActive;
+    this._contextMenu.open(clientX, clientY, [
+      {
+        label: t("contextMenu.hide"),
+        enabled: shown,
+        action: () => {
+          if (node === null) return;
+          // Unchecking the node: faces, and edges with them while the two
+          // checkboxes are linked. Unlinked, or with faces it does not have (edges
+          // only), the edges are unchecked as well, as the tree's hideAll() does.
+          treeview.toggleIcon(node, 0, false);
+          if (!treeview.linkIcons || node.state[0] === States.disabled) {
+            treeview.toggleIcon(node, 1, false);
+          }
+        },
+      },
+      {
+        label: t("contextMenu.hideOthers"),
+        enabled: node !== null,
+        action: () => {
+          if (node === null || path === null) return;
+          this._isolate(path, treeview.isLeaf(node) ? "leaf" : "node");
+        },
+      },
+      {
+        label: t("contextMenu.transparent"),
+        enabled: ghosting,
+        action: () => {
+          if (path !== null) this._ghost(path, false);
+        },
+      },
+      {
+        label: t("contextMenu.othersTransparent"),
+        enabled: ghosting,
+        action: () => {
+          if (path !== null) this._ghost(path, true);
+        },
+      },
+      {
+        label: t("contextMenu.showAll"),
+        enabled: true,
+        action: () => {
+          // Every part opaque again, or transparent if the toolbar says so
+          this.rendered.nestedGroup.setTransparent(
+            this.state.get("transparent"),
+          );
+          treeview.showAll();
+        },
+      },
+      {
+        label: t("contextMenu.copyForAgent"),
+        enabled: true,
+        action: () => this._copyForAgent(target),
+      },
+    ]);
+  };
+
+  /** Open the context menu for a tree row. */
+  private openTreeContextMenu = (
+    path: string,
+    clientX: number,
+    clientY: number,
+  ): void => {
+    this.openContextMenu(
+      { path, component: null, point: null },
+      clientX,
+      clientY,
+    );
+  };
+
+  /**
+   * Ghost the parts of the tree node `path` (a leaf or a subtree), or with
+   * `others` every other part and make the node's own parts opaque: SolidWorks'
+   * "isolate, others transparent". The global transparency's per-part switch,
+   * so the toolbar's transparency button resets it, as does "Show all".
+   */
+  private _ghost(path: string, others: boolean): void {
+    const groups = this.rendered.nestedGroup.groups;
+    for (const key in groups) {
+      const group = groups[key];
+      if (!(group instanceof ObjectGroup)) continue;
+      const inside = key === path || key.startsWith(`${path}/`);
+      if (others) {
+        group.setTransparent(!inside);
+      } else if (inside) {
+        group.setTransparent(true);
+      }
+    }
+    this.update(this.updateMarker);
+  }
+
+  /**
+   * Copy the {@link agentReference} line for a context-menu target to the
+   * clipboard and say so in the status line.
+   */
+  private _copyForAgent(target: ContextMenuTarget | null): void {
+    const camera = this.rendered.camera.getCamera();
+    const cameraTarget = this.rendered.controls.getTarget();
+    const distance = camera.position.distanceTo(cameraTarget);
+    const width = isOrthographicCamera(camera)
+      ? (camera.right - camera.left) / camera.zoom
+      : 2 *
+        distance *
+        Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) *
+        camera.aspect;
+    // The planes that cut the model: the three of the Clip tab, also where the
+    // section planes put theirs, while the tab is on
+    const cuts: ReferencedCut[] = [];
+    if (this.renderer.localClippingEnabled && this.bbox !== null) {
+      const box = this.bbox;
+      for (const plane of this.rendered.clipping.clipPlanes) {
+        let below = false;
+        let above = false;
+        for (const x of [box.min.x, box.max.x])
+          for (const y of [box.min.y, box.max.y])
+            for (const z of [box.min.z, box.max.z]) {
+              const d = plane.distanceToPoint(new THREE.Vector3(x, y, z));
+              below ||= d < 0;
+              above ||= d > 0;
+            }
+        if (below && above) {
+          cuts.push({ normal: plane.normal.clone(), constant: plane.constant });
+        }
+      }
+    }
+    // A component path ends in faces/faces_12, edges/edges_3 or vertices/vertices_0
+    let component: ReferencedComponent | null = null;
+    const info = target?.component ?? null;
+    const match =
+      info === null
+        ? null
+        : /\/(faces|edges|vertices)\/[^/]*?(\d+)$/.exec(info.path);
+    if (info !== null && match !== null && info.topo !== "solid") {
+      component = {
+        topo: info.topo,
+        index: Number(match[2]),
+        geometry: this.rendered.nestedGroup.meshGeometry.resolve(info.path),
+      };
+    }
+    const text = agentReference({
+      title: document.title.trim(),
+      path: target?.path ?? null,
+      component,
+      point: target?.point ?? null,
+      view: {
+        position: camera.position.clone(),
+        target: cameraTarget.clone(),
+        up: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion),
+        width,
+        cuts,
+        intersection: this.state.get("clipIntersection") === true,
+      },
+      displaced: !this.pointsOnModel(),
+    });
+    // TODO: hosts that block the clipboard (VS Code) get a copied point as a
+    // notification; this line could travel the same way.
+    copyText(text, this.display.container);
+    const name =
+      (target?.path ?? this.display.t("contextMenu.background")) +
+      (component === null ? "" : ` ${component.topo}#${component.index}`);
+    this.pickingController.showStatusMessage(
+      this.display.t("contextMenu.copied", { name }),
+    );
+  }
 
   /**
    * Record a leaf about to be hidden via meta-double-click onto the hide-undo stack,
@@ -3896,6 +4117,7 @@ class Viewer {
       this.state.get("newTreeBehavior"),
       false,
       this.handleTreeHover,
+      this.openTreeContextMenu,
     );
     this.rendered.treeview = treeview;
 

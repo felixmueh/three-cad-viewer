@@ -511,5 +511,15 @@
         "input": "{{esc}}"
       }
     }
+  },
+  "contextMenu": {
+    "hide": "隐藏",
+    "hideOthers": "隐藏其他全部",
+    "transparent": "设为透明",
+    "othersTransparent": "其他设为透明",
+    "showAll": "全部显示",
+    "copyForAgent": "复制给智能体",
+    "copied": "已复制给智能体：{{name}}",
+    "background": "视图"
   }
 }
