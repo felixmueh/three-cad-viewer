@@ -382,6 +382,10 @@ describe("Show all", () => {
     choose(viewer, "Show all");
     expectShown(viewer, LEAVES);
     expect(transparentLeaves(viewer)).toEqual([]);
+    for (const leaf of LEAVES) {
+      const group = viewer.rendered.nestedGroup.groups[leaf];
+      expect(group.edgeMaterial.opacity, leaf).toBe(1);
+    }
   });
 
   test("keeps the toolbar's transparency", async () => {
@@ -399,8 +403,12 @@ describe("transparency", () => {
     canvasAction(viewer, BOX, "Make transparent");
     expect(transparentLeaves(viewer)).toEqual([BOX]);
     expectShown(viewer, LEAVES);
-    const material = viewer.rendered.nestedGroup.groups[BOX].front.material;
-    expect(material.opacity).toBeLessThan(1);
+    const box = viewer.rendered.nestedGroup.groups[BOX];
+    expect(box.front.material.opacity).toBeLessThan(1);
+    // its edges fade too, the others keep theirs
+    expect(box.edgeMaterial.opacity).toBeLessThan(1);
+    const cone = viewer.rendered.nestedGroup.groups[CONE];
+    expect(cone.edgeMaterial.opacity).toBe(1);
   });
 
   test("Make transparent on a group ghosts its subtree", async () => {
