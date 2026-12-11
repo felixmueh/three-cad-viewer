@@ -137,6 +137,29 @@ describe("Display - Constructor & Initialization", () => {
     expect(display.buttons["right"]).toBeDefined();
   });
 
+  test("a view cube replaces the view buttons in the toolbar", () => {
+    container = createContainer();
+    display = new Display(container, getDisplayOptions());
+
+    const toolbar = display.getElement("tcv_cad_toolbar");
+    expect(toolbar.contains(display.buttons["front"].html)).toBe(false);
+    expect(display.viewCube).not.toBeNull();
+    expect(display.cadView.contains(display.viewCube.element)).toBe(true);
+  });
+
+  test("viewCube: false keeps the view buttons and no cube", () => {
+    container = createContainer();
+    display = new Display(container, {
+      ...getDisplayOptions(),
+      viewCube: false,
+    });
+
+    const toolbar = display.getElement("tcv_cad_toolbar");
+    expect(toolbar.contains(display.buttons["front"].html)).toBe(true);
+    expect(display.viewCube).toBeNull();
+    expect(container.querySelector(".tcv_view_cube")).toBeNull();
+  });
+
   test("creates tool buttons when enabled", () => {
     container = createContainer();
     const options = {
@@ -658,7 +681,7 @@ describe("Display - With Viewer Integration", () => {
   });
 
   test("_widthThreshold calculates threshold based on features", () => {
-    testContext = setupViewer();
+    testContext = setupViewer({ viewCube: false });
     const { display, viewer } = testContext;
 
     // With all features enabled
@@ -676,6 +699,17 @@ describe("Display - With Viewer Integration", () => {
     // With selectTool disabled too
     viewer.state.set("selectTool", false);
     expect(display._widthThreshold()).toBe(710);
+  });
+
+  test("_widthThreshold leaves out the view buttons the view cube replaces", () => {
+    testContext = setupViewer();
+    const { display, viewer } = testContext;
+
+    viewer.state.set("pinning", true);
+    viewer.state.set("selectTool", true);
+    viewer.state.set("explodeTool", true);
+
+    expect(display._widthThreshold()).toBe(770 - 7 * 30);
   });
 
   test("updateToolbarCollapse maximizes when width sufficient", () => {

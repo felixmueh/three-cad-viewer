@@ -4,6 +4,7 @@
  */
 
 import { describe, test, expect, afterEach, beforeEach, vi } from "vitest";
+import * as THREE from "three";
 import {
   setupViewer,
   cleanup,
@@ -224,6 +225,31 @@ describe("Viewer - Camera", () => {
       viewer.presetCamera(preset, null, false);
       // Should not throw
     }
+  });
+
+  test("setViewDirection looks at the model's centre from a direction", async () => {
+    testContext = setupViewer();
+    const { viewer, display, renderOptions, viewerOptions } = testContext;
+
+    const box1Data = await loadExample("box1");
+    viewer.render(box1Data, renderOptions, viewerOptions);
+
+    viewer.setViewDirection([1, -1, 0], null, false);
+    const center = new THREE.Vector3(...viewer.bbox.center());
+    const offset = viewer.rendered.camera
+      .getPosition()
+      .clone()
+      .sub(center)
+      .normalize();
+    const expected = new THREE.Vector3(1, -1, 0).normalize();
+    expect(offset.distanceTo(expected)).toBeCloseTo(0);
+    expect(viewer.controls.getTarget().distanceTo(center)).toBeCloseTo(0);
+
+    // The view cube follows the camera.
+    const body = display.viewCube.element.querySelector(".tcv_view_cube_body");
+    expect(body.style.transform).toMatch(/^matrix3d\(/);
+
+    expect(() => viewer.setViewDirection([0, 0, 0])).toThrow();
   });
 
   test("getResetLocation returns location object", async () => {
