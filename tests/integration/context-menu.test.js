@@ -400,7 +400,7 @@ describe("Show all", () => {
   test("keeps the toolbar's transparency", async () => {
     const viewer = await setup();
     viewer.setTransparent(true);
-    treeAction(viewer, CONE, "Make others transparent");
+    treeAction(viewer, CONE, "Make opaque");
     treeAction(viewer, BOX, "Show all");
     expect(transparentLeaves(viewer)).toEqual(LEAVES);
   });
@@ -440,6 +440,131 @@ describe("transparency", () => {
     treeAction(viewer, CONE, "Make transparent");
     treeAction(viewer, GROUP, "Make others transparent");
     expect(transparentLeaves(viewer)).toEqual([BOX, SPHERE, TORUS]);
+  });
+});
+
+describe("Make opaque", () => {
+  /** The labels of the menu opened on a part in the canvas, closed again. */
+  function canvasLabels(viewer, path) {
+    stubPick(viewer, `${path}/faces/faces_0`);
+    rightButton(viewer, 50, 50);
+    const labels = entries(viewer).map(([label]) => label);
+    viewer._contextMenu.close();
+    return labels;
+  }
+
+  function treeLabels(viewer, path) {
+    rightClickLabel(viewer, path);
+    const labels = entries(viewer).map(([label]) => label);
+    viewer._contextMenu.close();
+    return labels;
+  }
+
+  function expectOpaque(viewer, path) {
+    const group = viewer.rendered.nestedGroup.groups[path];
+    expect(group.transparent, path).toBe(false);
+    // the part's own alpha, as before any transparency (the sphere's is 0.4)
+    expect(group.front.material.opacity, path).toBe(group.alpha);
+    expect(group.edgeMaterial.opacity, path).toBe(1);
+  }
+
+  test("replaces Make transparent on a ghosted part", async () => {
+    const viewer = await setup();
+    canvasAction(viewer, BOX, "Make transparent");
+    expect(canvasLabels(viewer, BOX)).toContain("Make opaque");
+    expect(canvasLabels(viewer, BOX)).not.toContain("Make transparent");
+    // only on the ghosted part
+    expect(canvasLabels(viewer, CONE)).toContain("Make transparent");
+  });
+
+  test("makes a ghosted part opaque again, edges included", async () => {
+    const viewer = await setup();
+    canvasAction(viewer, BOX, "Make transparent");
+    canvasAction(viewer, CONE, "Make transparent");
+    canvasAction(viewer, BOX, "Make opaque");
+    expect(transparentLeaves(viewer)).toEqual([CONE]);
+    expectOpaque(viewer, BOX);
+    expect(canvasLabels(viewer, BOX)).toContain("Make transparent");
+  });
+
+  test("counts a part made transparent through its object group", async () => {
+    const viewer = await setup();
+    viewer.rendered.nestedGroup.groups[TORUS].setTransparent(true);
+    expect(canvasLabels(viewer, TORUS)).toContain("Make opaque");
+  });
+
+  test("on a group only when its whole subtree is transparent", async () => {
+    const viewer = await setup();
+    treeAction(viewer, CONE, "Make transparent");
+    expect(treeLabels(viewer, GROUP)).toContain("Make transparent");
+    treeAction(viewer, CYLINDER, "Make transparent");
+    expect(treeLabels(viewer, GROUP)).toContain("Make opaque");
+  });
+
+  test("a partly transparent group is ghosted whole", async () => {
+    const viewer = await setup();
+    treeAction(viewer, CONE, "Make transparent");
+    treeAction(viewer, GROUP, "Make transparent");
+    expect(transparentLeaves(viewer)).toEqual([CONE, CYLINDER]);
+  });
+
+  test("on a group makes its subtree opaque and leaves the rest", async () => {
+    const viewer = await setup();
+    treeAction(viewer, BOX, "Make transparent");
+    treeAction(viewer, GROUP, "Make transparent");
+    treeAction(viewer, GROUP, "Make opaque");
+    expect(transparentLeaves(viewer)).toEqual([BOX]);
+    expectOpaque(viewer, CONE);
+    expectOpaque(viewer, CYLINDER);
+  });
+
+  test("with the toolbar's transparency on, makes only that part opaque", async () => {
+    const viewer = await setup();
+    viewer.setTransparent(true);
+    expect(canvasLabels(viewer, BOX)).toContain("Make opaque");
+    canvasAction(viewer, BOX, "Make opaque");
+    expect(transparentLeaves(viewer)).toEqual([CONE, CYLINDER, SPHERE, TORUS]);
+    expectOpaque(viewer, BOX);
+    // the button stays on; setting it again makes all parts alike
+    expect(viewer.getTransparent()).toBe(true);
+    viewer.setTransparent(true);
+    expect(transparentLeaves(viewer)).toEqual(LEAVES);
+  });
+
+  test("Make others opaque replaces Make others transparent", async () => {
+    const viewer = await setup();
+    canvasAction(viewer, SPHERE, "Make others transparent");
+    expect(canvasLabels(viewer, SPHERE)).toContain("Make others opaque");
+    // the others still have an opaque part outside them, the sphere
+    expect(canvasLabels(viewer, BOX)).toContain("Make others transparent");
+  });
+
+  test("Make others opaque restores everything else, leaving the part", async () => {
+    const viewer = await setup();
+    canvasAction(viewer, SPHERE, "Make others transparent");
+    canvasAction(viewer, SPHERE, "Make transparent");
+    canvasAction(viewer, SPHERE, "Make others opaque");
+    expect(transparentLeaves(viewer)).toEqual([SPHERE]);
+    for (const leaf of [BOX, CONE, CYLINDER, TORUS]) expectOpaque(viewer, leaf);
+  });
+
+  test("Make others opaque on a group restores what is outside it", async () => {
+    const viewer = await setup();
+    treeAction(viewer, CONE, "Make transparent");
+    expect(treeLabels(viewer, GROUP)).toContain("Make others transparent");
+    treeAction(viewer, GROUP, "Make others transparent");
+    treeAction(viewer, CONE, "Make transparent");
+    expect(treeLabels(viewer, GROUP)).toContain("Make others opaque");
+    treeAction(viewer, GROUP, "Make others opaque");
+    expect(transparentLeaves(viewer)).toEqual([CONE]);
+    for (const leaf of [BOX, SPHERE, TORUS]) expectOpaque(viewer, leaf);
+  });
+
+  test("Make others opaque with the toolbar's transparency on", async () => {
+    const viewer = await setup();
+    viewer.setTransparent(true);
+    canvasAction(viewer, BOX, "Make others opaque");
+    expect(transparentLeaves(viewer)).toEqual([BOX]);
   });
 });
 
