@@ -125,6 +125,12 @@ const PIVOT_MARKER_SCALE = 5 / 6;
 const CAP_OUTLINE_SETTLE_MS = 150;
 
 /**
+ * Opacity of a ghosted part's edges ("Make transparent" in the context menu):
+ * enough to read its outline, faint beside the edges of the opaque parts.
+ */
+const GHOST_EDGE_OPACITY = 0.2;
+
+/**
  * Why the viewer renders continuously (see {@link Viewer.setLoopReason}): an
  * animation is playing, a measure/select tool is active, or a screenshot is taken.
  */
@@ -2724,9 +2730,11 @@ class Viewer {
         enabled: true,
         action: () => {
           // Every part opaque again, or transparent if the toolbar says so
-          this.rendered.nestedGroup.setTransparent(
-            this.state.get("transparent"),
-          );
+          const nestedGroup = this.rendered.nestedGroup;
+          for (const group of Object.values(nestedGroup.groups)) {
+            if (group instanceof ObjectGroup) this._fadeEdges(group, false);
+          }
+          nestedGroup.setTransparent(this.state.get("transparent"));
           treeview.showAll();
         },
       },
@@ -2754,8 +2762,10 @@ class Viewer {
   /**
    * Ghost the parts of the tree node `path` (a leaf or a subtree), or with
    * `others` every other part and make the node's own parts opaque: SolidWorks'
-   * "isolate, others transparent". The global transparency's per-part switch,
-   * so the toolbar's transparency button resets it, as does "Show all".
+   * "isolate, others transparent". The faces use the global transparency's
+   * per-part switch, so the toolbar's transparency button resets them, as does
+   * "Show all"; the edges fade as well, or a ghost's edges would draw as
+   * strongly as the opaque parts' and bury them.
    */
   private _ghost(path: string, others: boolean): void {
     const groups = this.rendered.nestedGroup.groups;
@@ -2763,13 +2773,23 @@ class Viewer {
       const group = groups[key];
       if (!(group instanceof ObjectGroup)) continue;
       const inside = key === path || key.startsWith(`${path}/`);
-      if (others) {
-        group.setTransparent(!inside);
-      } else if (inside) {
-        group.setTransparent(true);
+      if (others || inside) {
+        const ghost = others ? !inside : true;
+        group.setTransparent(ghost);
+        this._fadeEdges(group, ghost);
       }
     }
     this.update(this.updateMarker);
+  }
+
+  /** Fade a ghosted part's edges, or give them their full strength back. */
+  private _fadeEdges(group: ObjectGroup, fade: boolean): void {
+    const material = group.edgeMaterial;
+    if (material === null) return;
+    // Fat lines blend already; simple lines blend from their first fade on
+    if (fade) material.transparent = true;
+    material.opacity = fade ? GHOST_EDGE_OPACITY : 1;
+    material.needsUpdate = true;
   }
 
   /**
