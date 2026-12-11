@@ -24,6 +24,14 @@
     "help": "Help",
     "shortcut": "{{tooltip}} › {{key}}"
   },
+  "viewCube": {
+    "front": "Front",
+    "rear": "Back",
+    "left": "Left",
+    "right": "Right",
+    "top": "Top",
+    "bottom": "Bottom"
+  },
   "panel": {
     "tools": "Tools",
     "info": "Info"

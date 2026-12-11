@@ -13,6 +13,7 @@ import {
 import type { KeyMappingConfig, Platform } from "../utils/utils.js";
 import { Slider } from "./slider.js";
 import { Toolbar, Button, ClickButton, Ellipsis } from "./toolbar.js";
+import { ViewCube } from "./view-cube.js";
 import { ToolTypes } from "../tools/cad_tools/tools.js";
 import type {
   MeasurementPanelElements,
@@ -212,6 +213,11 @@ export interface DisplayOptions {
   zscaleTool: boolean;
   zebraTool: boolean;
   studioTool: boolean;
+  /**
+   * Show a view cube in the CAD view's corner instead of the preset view buttons
+   * in the toolbar (default: true).
+   */
+  viewCube?: boolean;
   glass: boolean;
   tools: boolean;
   cadWidth: number;
@@ -300,6 +306,17 @@ type StoredEvent = [string, string, EventListener];
  * @public
  */
 class Display {
+  /** The preset view buttons, which the view cube replaces. */
+  static readonly VIEW_BUTTONS: readonly CameraDirection[] = [
+    "iso",
+    "front",
+    "rear",
+    "top",
+    "bottom",
+    "left",
+    "right",
+  ];
+
   // DOM Elements - all initialized in constructor from template
   container!: HTMLElement;
   cadBody!: HTMLElement;
@@ -389,6 +406,8 @@ class Display {
   selectTool: boolean;
   explodeTool: boolean;
   zscaleTool: boolean;
+  /** The view cube, or null when the toolbar has the preset view buttons. */
+  viewCube: ViewCube | null;
   zScale: number;
   glass: boolean;
   tools: boolean;
@@ -442,6 +461,7 @@ class Display {
     this.selectTool = options.selectTool;
     this.explodeTool = options.explodeTool;
     this.zscaleTool = options.zscaleTool;
+    this.viewCube = null;
     this.zScale = 1.0;
 
     this.cadTool = new Toolbar(
@@ -651,49 +671,63 @@ class Display {
       this.t("toolbar.iso"),
       this.setView,
     );
-    this.cadTool.addButton(this.buttons["iso"], 2);
     this.buttons["front"] = new Button(
       theme,
       "front",
       this.t("toolbar.front"),
       this.setView,
     );
-    this.cadTool.addButton(this.buttons["front"], 2);
     this.buttons["rear"] = new Button(
       theme,
       "rear",
       this.t("toolbar.rear"),
       this.setView,
     );
-    this.cadTool.addButton(this.buttons["rear"], 2);
     this.buttons["top"] = new Button(
       theme,
       "top",
       this.t("toolbar.top"),
       this.setView,
     );
-    this.cadTool.addButton(this.buttons["top"], 2);
     this.buttons["bottom"] = new Button(
       theme,
       "bottom",
       this.t("toolbar.bottom"),
       this.setView,
     );
-    this.cadTool.addButton(this.buttons["bottom"], 2);
     this.buttons["left"] = new Button(
       theme,
       "left",
       this.t("toolbar.left"),
       this.setView,
     );
-    this.cadTool.addButton(this.buttons["left"], 2);
     this.buttons["right"] = new Button(
       theme,
       "right",
       this.t("toolbar.right"),
       this.setView,
     );
-    this.cadTool.addButton(this.buttons["right"], 2);
+    if (options.viewCube === false) {
+      for (const view of Display.VIEW_BUTTONS) {
+        this.cadTool.addButton(this.buttons[view], 2);
+      }
+    } else {
+      // The cube replaces the preset view buttons; they stay built for the
+      // keyboard shortcuts' highlight and for hosts that call their actions.
+      const labels = {
+        front: this.t("viewCube.front"),
+        rear: this.t("viewCube.rear"),
+        left: this.t("viewCube.left"),
+        right: this.t("viewCube.right"),
+        top: this.t("viewCube.top"),
+        bottom: this.t("viewCube.bottom"),
+      };
+      this.viewCube = new ViewCube(
+        (face) => labels[face],
+        this._onViewCubePick,
+      );
+      this.cadView.prepend(this.viewCube.element);
+    }
 
     this.cadTool.addSeparator();
 
@@ -824,6 +858,7 @@ class Display {
    */
   private _widthThreshold(): number {
     let threshold = 770;
+    if (this.viewCube !== null) threshold -= 30 * Display.VIEW_BUTTONS.length;
     if (!this.state.get("pinning")) threshold -= 30;
     if (!this.state.get("selectTool")) threshold -= 30;
     if (!this.state.get("explodeTool") && !this.state.get("zscaleTool"))
@@ -937,6 +972,14 @@ class Display {
 
     // Dispose toolbar and all its buttons/ellipses
     this.cadTool.dispose();
+    if (this.viewCube !== null) {
+      // The view buttons are not in the toolbar then.
+      for (const view of Display.VIEW_BUTTONS) {
+        this.buttons[view].dispose();
+      }
+      this.viewCube.dispose();
+      this.viewCube = null;
+    }
 
     // Dispose sliders
     if (this.clipSliders) {
@@ -2052,6 +2095,8 @@ class Display {
         tickInfo.style.display = "none";
       }
     }
+    // The cube stands in for the toolbar's view buttons.
+    this.viewCube?.setVisible(flag);
     this.updateShapeFilter();
   };
 
@@ -2204,6 +2249,25 @@ class Display {
     this.viewer.state.set("highlightedButton", direction);
     this.viewer.keepHighlight = true;
     this.viewer.update(true, false);
+  };
+
+  /**
+   * A click on the view cube: a face or corner with a preset view takes the
+   * preset, as its key and button do; an edge or another corner views from
+   * its direction.
+   */
+  private _onViewCubePick = (
+    direction: THREE.Vector3,
+    preset: CameraDirection | null,
+  ): void => {
+    if (preset !== null) {
+      this.setView(preset);
+      return;
+    }
+    this.viewer.setViewDirection(direction);
+    // setView leaves keepHighlight set after its own render, so the camera move
+    // above may not have cleared a preset's highlight.
+    this.viewer.state.set("highlightedButton", null);
   };
 
   /**
