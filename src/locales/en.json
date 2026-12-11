@@ -518,6 +518,7 @@
     "transparent": "Make transparent",
     "opaque": "Make opaque",
     "othersTransparent": "Make others transparent",
+    "othersOpaque": "Make others opaque",
     "showAll": "Show all",
     "copyForAgent": "Copy for agent",
     "copied": "Copied for agent: {{name}}",
