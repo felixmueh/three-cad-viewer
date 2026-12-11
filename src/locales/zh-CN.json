@@ -531,6 +531,7 @@
     "hide": "隐藏",
     "hideOthers": "隐藏其他全部",
     "transparent": "设为透明",
+    "opaque": "设为不透明",
     "othersTransparent": "其他设为透明",
     "showAll": "全部显示",
     "copyForAgent": "复制给智能体",
