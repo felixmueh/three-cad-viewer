@@ -1130,3 +1130,39 @@ input[type="button"] {
 .tcv_tick_size_value {
   padding: 3px;
 }
+
+/* Right-click menu on a part (canvas or tree). Fixed, so that it can hang over
+   the canvas from a tree row; placed and kept inside the viewer by ContextMenu. */
+.tcv_context_menu {
+  position: fixed;
+  z-index: 300;
+  min-width: 120px;
+  padding: 3px 0;
+  font-family: sans-serif;
+  font-size: 13px;
+  color: var(--tcv-font-color);
+  background-color: var(--tcv-bg-color);
+  border: 1px solid var(--tcv-bg-pressed-border-color);
+  border-radius: 4px;
+  box-shadow: 0px 4px 8px 0px var(--tcv-menu-shadow);
+  user-select: none;
+}
+
+.tcv_context_menu_entry {
+  padding: 3px 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tcv_context_menu_active {
+  background-color: var(--tcv-bg-highlight-color);
+}
+
+.tcv_context_menu_disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tcv_context_menu_disabled.tcv_context_menu_active {
+  background-color: transparent;
+}

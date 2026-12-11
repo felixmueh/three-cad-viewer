@@ -526,5 +526,15 @@
         "input": "{{esc}}"
       }
     }
+  },
+  "contextMenu": {
+    "hide": "Hide",
+    "hideOthers": "Hide all others",
+    "transparent": "Make transparent",
+    "othersTransparent": "Make others transparent",
+    "showAll": "Show all",
+    "copyForAgent": "Copy for agent",
+    "copied": "Copied for agent: {{name}}",
+    "background": "view"
   }
 }

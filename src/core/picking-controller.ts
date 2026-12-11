@@ -36,6 +36,13 @@ import type { Tools } from "../tools/cad_tools/tools.js";
 const STATUS_MESSAGE_MOVE_PX = 3;
 
 /**
+ * How far (client px) the cursor may move between pressing and releasing the right
+ * button for the press to count as a click that opens the context menu, not as a
+ * pan: CAD programs tell the two apart the same way.
+ */
+const CONTEXT_MENU_MOVE_PX = 5;
+
+/**
  * The component a double-click picked.
  */
 export interface PickedComponentRef {
@@ -44,6 +51,17 @@ export interface PickedComponentRef {
   topo: TopoType;
   /** A face, edge or vertex inside a solid, which has no tree node of its own. */
   inSolid: boolean;
+}
+
+/**
+ * What a right-click opens the context menu for: a tree node, and when the click
+ * was in the canvas, the face, edge or vertex under the cursor and the point on it.
+ */
+export interface ContextMenuTarget {
+  /** Tree path of the node: the leaf owning the component in the canvas. */
+  path: string;
+  component: ComponentInfo | null;
+  point: THREE.Vector3 | null;
 }
 
 /**
@@ -69,6 +87,12 @@ export interface PickHost {
   pointsOnModel(): boolean;
   /** Restore the most recently meta-double-click-hidden leaf (hide-undo stack). */
   showLastHidden(): void;
+  /** Open the context menu for a part, or for the background (`null`). */
+  openContextMenu(
+    target: ContextMenuTarget | null,
+    clientX: number,
+    clientY: number,
+  ): void;
   handlePick(
     path: string,
     name: string,
@@ -85,9 +109,10 @@ export interface PickHost {
 /**
  * Owns all pointer-driven picking on the compact graph: hover preselection
  * (highlight + status line), left-click selection commit, right-click/key removal,
- * and double-click pick. Hover proposes the component under the cursor
- * ({@link lastObject}); a left-click commits it ({@link lastSelection}) — one state
- * machine, so both fields live here.
+ * double-click pick, and the right-click that opens the context menu. Hover
+ * proposes the component under the cursor ({@link lastObject}); a left-click
+ * commits it ({@link lastSelection}) — one state machine, so both fields live
+ * here.
  *
  * Listener lifecycle: hover (pointermove/leave) is always-on and added at
  * construction; selection (mousedown/mouseup + container keydown) is tool-scoped via
@@ -121,6 +146,12 @@ export class PickingController {
   private selectDownPosition: THREE.Vector3 | null = null;
   private pickHandlerActive = false;
 
+  /**
+   * The right-button press in progress: where it started, and whether the cursor
+   * has since gone further than {@link CONTEXT_MENU_MOVE_PX}, making it a pan.
+   */
+  private rightPress: { x: number; y: number; moved: boolean } | null = null;
+
   constructor(host: PickHost) {
     this.host = host;
     // Always-on hover tracking (independent of any tool).
@@ -136,6 +167,14 @@ export class PickingController {
     this.host.renderer.domElement.addEventListener(
       "pointerdown",
       this.onPointerDown,
+    );
+    this.host.renderer.domElement.addEventListener(
+      "pointerup",
+      this.onPointerUp,
+    );
+    this.host.renderer.domElement.addEventListener(
+      "pointercancel",
+      this.onPointerCancel,
     );
   }
 
@@ -153,6 +192,14 @@ export class PickingController {
       "pointerdown",
       this.onPointerDown,
     );
+    this.host.renderer.domElement.removeEventListener(
+      "pointerup",
+      this.onPointerUp,
+    );
+    this.host.renderer.domElement.removeEventListener(
+      "pointercancel",
+      this.onPointerCancel,
+    );
     this.setSelectionInput(false);
     this.setPickHandler(false);
   }
@@ -164,6 +211,14 @@ export class PickingController {
     this.idHoverClientX = e.clientX;
     this.idHoverClientY = e.clientY;
     this.idHoverInside = true;
+    const press = this.rightPress;
+    if (
+      press !== null &&
+      Math.hypot(e.clientX - press.x, e.clientY - press.y) >
+        CONTEXT_MENU_MOVE_PX
+    ) {
+      press.moved = true;
+    }
     // A clicked or copied point stays until the mouse moves on, also in a drag
     const at = this.statusMessageAt;
     if (
@@ -203,6 +258,10 @@ export class PickingController {
    * displaced from their model positions (then Ctrl/Cmd-C copies nothing either).
    */
   private onPointerDown = (e: PointerEvent): void => {
+    if (e.button === THREE.MOUSE.RIGHT) {
+      this.rightPress = { x: e.clientX, y: e.clientY, moved: false };
+      return;
+    }
     if (e.button !== 0 || !this.host.ready || !this.host.pointsOnModel()) {
       return;
     }
@@ -217,6 +276,42 @@ export class PickingController {
         key: t(isMacPlatform() ? "status.copyKeyMac" : "status.copyKeyOther"),
       }),
     );
+  };
+
+  /**
+   * Right button up: a press that did not move is a click and opens the context
+   * menu for the face, edge or vertex under the cursor and the tree leaf owning
+   * it, or for the background. The component is the one hover shows; where the
+   * shape filter excludes everything under the cursor, the one without the
+   * filter, as hide and isolate pick. A press that moved was a pan. While a measure or select tool is on, a right-click
+   * removes the last selection instead (see {@link onSelectMouseUp}).
+   */
+  private onPointerUp = (e: PointerEvent): void => {
+    if (e.button !== THREE.MOUSE.RIGHT) return;
+    const press = this.rightPress;
+    this.rightPress = null;
+    if (press === null || press.moved || !this.host.ready) return;
+    if (
+      Math.hypot(e.clientX - press.x, e.clientY - press.y) >
+      CONTEXT_MENU_MOVE_PX
+    ) {
+      return;
+    }
+    if (this.selectionInputActive) return;
+    const hit =
+      this.pickAtClient(e.clientX, e.clientY) ??
+      this.pickAtClient(e.clientX, e.clientY, false);
+    this.host.openContextMenu(
+      hit === null
+        ? null
+        : { path: leafPath(hit.info), component: hit.info, point: hit.point },
+      e.clientX,
+      e.clientY,
+    );
+  };
+
+  private onPointerCancel = (): void => {
+    this.rightPress = null;
   };
 
   /**
