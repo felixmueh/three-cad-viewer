@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegmentsGeometry } from "../core/patches.js";
 import { VertexNormalsHelper } from "three/examples/jsm/helpers/VertexNormalsHelper.js";
 import { BoundingBox } from "./bbox.js";
@@ -96,6 +97,7 @@ interface ShapeEntry {
   state: number[];
   loc?: [[number, number, number], [number, number, number, number]];
   renderback?: boolean;
+  edge_color?: string;
   geomtype?: number | null;
   subtype?: string | null;
   texture?: { image: TextureData; width: number; height: number };
@@ -111,6 +113,77 @@ interface ShapeTree {
 }
 
 type GroupsMap = Record<string, ObjectGroup | CompoundGroup>;
+
+/**
+ * Edges in their own colour (a leaf's `edge_color`) are there to be told apart from
+ * the edges of other objects that lie on them (ocp_viewer's compare overlay: one
+ * version's edges over the other version, solid, with its own edges), so they win
+ * where both lie: drawn after the other edges, which settles lines at the same depth
+ * (three's depth test passes the later of two equal depths), and pulled toward the
+ * camera a little more than they are, for lines whose tessellations differ slightly.
+ */
+const OWN_EDGE_RENDER_ORDER = 1000;
+const OWN_EDGE_POLYGON_OFFSET = -2.0;
+
+/**
+ * Edges in their own colour are drawn where solids hide them too, faint: in the
+ * overlay, where A fills a hole B had, B's edges lie inside solid A, and a removal
+ * would otherwise not show at all. The faint pass draws without the depth test, after
+ * every opaque object (it is transparent), so it shows through any solid; the full
+ * line, drawn with the depth test, covers it where the edge is in sight, which keeps
+ * coincident edges free of z-fighting as before.
+ */
+const HIDDEN_EDGE_OPACITY = 0.3;
+
+function drawOverOtherEdges(edges: LineSegments2 | THREE.LineSegments): void {
+  edges.renderOrder = OWN_EDGE_RENDER_ORDER;
+  const material = edges.material as THREE.Material;
+  material.polygonOffsetFactor = OWN_EDGE_POLYGON_OFFSET;
+  material.polygonOffsetUnits = OWN_EDGE_POLYGON_OFFSET;
+  edges.add(hiddenEdgesOf(edges));
+}
+
+/**
+ * The faint pass of `edges` (see HIDDEN_EDGE_OPACITY): the same geometry, a child of
+ * `edges`, so it moves and is disposed with it. It is on the visible layer only, so
+ * the pick passes skip it.
+ *
+ * Its material follows the edges' own for what the viewer changes on that one only
+ * (ObjectGroup knows one edge material per object): whether it is visible (hiding a
+ * part, the edges toggle, Studio mode), the clip planes and their intersection mode,
+ * read live through getters; and the line width, through a shared uniform.
+ */
+function hiddenEdgesOf(
+  edges: LineSegments2 | THREE.LineSegments,
+): LineSegments2 | THREE.LineSegments {
+  const own = edges.material as THREE.Material;
+  const material = own.clone();
+  material.depthTest = false;
+  material.depthWrite = false;
+  material.transparent = true;
+  material.opacity = HIDDEN_EDGE_OPACITY;
+  for (const key of [
+    "visible",
+    "clippingPlanes",
+    "clipIntersection",
+  ] as const) {
+    Object.defineProperty(material, key, { get: () => own[key] });
+  }
+  if (own instanceof LineMaterial) {
+    (material as LineMaterial).uniforms.linewidth = own.uniforms.linewidth;
+  }
+  const hidden =
+    edges instanceof LineSegments2
+      ? new LineSegments2(edges.geometry, material as LineMaterial)
+      : new THREE.LineSegments(edges.geometry, material);
+  hidden.name = `${edges.name} hidden`;
+  hidden.renderOrder = OWN_EDGE_RENDER_ORDER;
+  return hidden;
+}
+
+// The fold, in degrees, from which two triangles of a mesh meet at a feature edge:
+// above the steps of a finely tessellated curve, below a chamfer's.
+const FEATURE_ANGLE = 30;
 
 /** Type guard to check if a shape entry has nested parts (is a ShapeTree) */
 function isShapeTree(
@@ -718,6 +791,9 @@ class NestedGroup {
 
   /**
    * Render a tessellated 3D shape with front/back faces and optional edges.
+   *
+   * `edgeColor`, the shape's own edge colour (the leaf's `edge_color`), or null for
+   * the viewer's: see `ObjectGroup.ownEdgeColor`.
    */
   renderShape(
     shape: ShapeData,
@@ -732,6 +808,7 @@ class NestedGroup {
     texture_data: TextureData | null = null,
     texture_width: number | null = null,
     texture_height: number | null = null,
+    edgeColor: ColorValue | null = null,
   ): ObjectGroup {
     const positions = this._toFloat32Array(shape.vertices);
     const normals = this._toFloat32Array(shape.normals);
@@ -740,11 +817,12 @@ class NestedGroup {
     const group = new ObjectGroup(
       this.defaultOpacity,
       alpha ?? 1.0,
-      this.edgeColor,
+      edgeColor ?? this.edgeColor,
       geomtype,
       subtype,
       renderback,
     );
+    group.ownEdgeColor = edgeColor != null;
 
     this.groups[path] = group;
     group.name = path.replaceAll("/", this.delim);
@@ -905,10 +983,23 @@ class NestedGroup {
       group.add(normalsHelper);
     }
 
-    const edgeList = shape.edges;
+    // A shape asked to draw its edges in a colour of its own but without edges, a
+    // mesh (STL, 3MF, GLB), gets its feature edges: where neighbouring triangles
+    // fold by more than FEATURE_ANGLE, and its open borders. They are drawn only,
+    // not picked: they belong to no B-rep edge.
+    let edgeList: Float32Array | number[] | number[][] | undefined =
+      shape.edges;
+    const featureEdges =
+      edgeColor != null && (edgeList == null || edgeList.length === 0);
+    if (featureEdges) {
+      const outline = new THREE.EdgesGeometry(shapeGeometry, FEATURE_ANGLE);
+      edgeList = outline.getAttribute("position").array as Float32Array;
+      outline.dispose();
+    }
     if (edgeList && edgeList.length > 0) {
-      const edges = this._renderEdges(edgeList, 1, null, states[1], path);
+      const edges = this._renderEdges(edgeList, 1, edgeColor, states[1], path);
       edges.name = name;
+      if (edgeColor != null) drawOverOtherEdges(edges);
       group.setEdges(edges);
 
       // Id-based picking: tag each line segment with its edge component id
@@ -916,7 +1007,7 @@ class NestedGroup {
       // solid's edges on the EDGE pick layer (additive; visual layer 0 kept).
       // Bind as an integer attribute (edge pick shader reads `in uint`).
       // Compact only.
-      if (this.assignIds) {
+      if (this.assignIds && !featureEdges) {
         const { componentId } = buildEdgeComponentIds(
           edgeList,
           shape.segments_per_edge,
@@ -1223,12 +1314,21 @@ class NestedGroup {
           mesh = this.renderEdges(
             shape.shape as EdgeData,
             shape.width!,
-            shape.color as ColorValue | ColorValue[] | null,
+            (shape.edge_color ?? shape.color) as
+              | ColorValue
+              | ColorValue[]
+              | null,
             shape.id,
             shape.name,
             shape.state[1],
             { topo: "edge", geomtype: shape.geomtype || null },
           );
+          // Edges alone (a sketch) in their own colour: as a shape's, see
+          // ObjectGroup.ownEdgeColor.
+          if (shape.edge_color != null && mesh.edges != null) {
+            mesh.ownEdgeColor = true;
+            drawOverOtherEdges(mesh.edges);
+          }
           break;
         case "vertices":
           mesh = this.renderVertices(
@@ -1273,6 +1373,7 @@ class NestedGroup {
             texture,
             width,
             height,
+            shape.edge_color ?? null,
           );
         }
       }

@@ -929,6 +929,11 @@ export interface Shapes {
   alpha?: number | undefined;
   /** Whether to render the back of the face */
   renderback?: boolean | undefined;
+  /** The colour of a shape's edges in CSS format, kept through the black edges and
+   *  edge colour settings; a shape without edges of its own then gets its feature
+   *  edges. For a host that draws one model's edges over another's (ocp_viewer's
+   *  compare edges overlay). */
+  edge_color?: string | undefined;
   /** Encoded texture */
   texture?: Texture | null | undefined;
   /** Bounding box */

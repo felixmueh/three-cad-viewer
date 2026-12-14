@@ -88,6 +88,13 @@ class ObjectGroup extends THREE.Group {
   alpha: number;
   transparent: boolean;
   edge_color: ColorValue;
+  /**
+   * Whether `edge_color` is the shape's own, given by the model (`edge_color` on its
+   * leaf), rather than the viewer's: the black edges and edge colour settings leave
+   * it as it is, since the host gave it to tell this object's edges apart from the
+   * others' (ocp_viewer's compare edges overlay).
+   */
+  ownEdgeColor: boolean = false;
   shapeInfo: ShapeInfo | null;
   subtype: string | null;
   renderback: boolean;
@@ -500,9 +507,11 @@ class ObjectGroup extends THREE.Group {
 
   /**
    * Set whether edges should be rendered in black or original color.
-   * Skips edges with vertexColors enabled (e.g., trihedron axes).
+   * Skips edges with vertexColors enabled (e.g., trihedron axes) and edges in
+   * their own colour (`ownEdgeColor`).
    */
   setBlackEdges(flag: boolean): void {
+    if (this.ownEdgeColor) return;
     if (this.edgeMaterial && !this.edgeMaterial.vertexColors) {
       const color = flag ? 0x000000 : this.edge_color;
       // Only update originalColor for edge-only objects (no face mesh).
@@ -517,9 +526,11 @@ class ObjectGroup extends THREE.Group {
 
   /**
    * Set the edge color.
-   * Skips edges with vertexColors enabled (e.g., trihedron axes).
+   * Skips edges with vertexColors enabled (e.g., trihedron axes) and edges in
+   * their own colour (`ownEdgeColor`).
    */
   setEdgeColor(color: number): void {
+    if (this.ownEdgeColor) return;
     if (this.edgeMaterial && !this.edgeMaterial.vertexColors) {
       this.edge_color = color;
       this.edgeMaterial.color = new THREE.Color(color);
