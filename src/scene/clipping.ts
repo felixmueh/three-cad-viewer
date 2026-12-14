@@ -714,6 +714,28 @@ class Clipping extends THREE.Group {
     return this._capUnits.length > 0;
   }
 
+  /**
+   * The cap quads of the solids under `group`. They hang in their own group, not
+   * under their solids, so a split view (`SplitView.drawSides`), which draws one
+   * group at a time, hides them with their group by this list.
+   */
+  capsUnder(group: THREE.Object3D): THREE.Object3D[] {
+    const caps: THREE.Object3D[] = [];
+    for (const unit of this._capUnits) {
+      for (
+        let node: THREE.Object3D | null = unit.solid;
+        node;
+        node = node.parent
+      ) {
+        if (node === group) {
+          caps.push(...unit.capMeshes);
+          break;
+        }
+      }
+    }
+    return caps;
+  }
+
   /** Switch all cap materials between shaded output and outline id output. */
   setCapIdPass = (flag: boolean): void => {
     this._hatchUniforms.uCapIdPass.value = flag ? 1 : 0;

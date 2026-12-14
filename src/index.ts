@@ -179,3 +179,6 @@ export type { SubscribeOptions } from "./core/types.js";
 
 // SpaceMouse driver address (Viewer.setSpaceMouse)
 export type { SpaceMouseOptions } from "./camera/spacemouse.js";
+
+// Split view (two groups either side of a divider)
+export type { SplitOptions } from "./rendering/split-view.js";

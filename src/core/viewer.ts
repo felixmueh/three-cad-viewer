@@ -24,6 +24,7 @@ import { PivotMarker } from "../scene/pivot-marker.js";
 import { createAnnotations } from "../scene/annotations.js";
 import { TreeView, States } from "../ui/treeview.js";
 import { ContextMenu } from "../ui/context-menu.js";
+import { SplitDivider } from "../ui/split-divider.js";
 import { escapeHtml } from "../ui/info.js";
 // TreeData and StateValue available if needed for tree manipulation
 import { Timer } from "../utils/timer.js";
@@ -74,6 +75,7 @@ import {
   type ShapeFilter,
 } from "../rendering/id-picking.js";
 import { CapOutlinePass } from "../rendering/cap-outline.js";
+import { SplitView, type SplitOptions } from "../rendering/split-view.js";
 import { type PickedComponent } from "../rendering/picked.js";
 import {
   PickingController,
@@ -538,6 +540,11 @@ class Viewer {
 
   /** The right-click menu on parts, see {@link openContextMenu}. */
   private _contextMenu: ContextMenu;
+
+  /** Two groups either side of a divider, see {@link setSplit}; null without. */
+  private _split: SplitView | null = null;
+  /** The split's divider over the CAD view; there while {@link _split} is. */
+  private _splitDivider: SplitDivider | null = null;
 
   // Studio mode orchestration (owns composer, floor, shadow lights, env manager)
   private _studioManager!: StudioManager;
@@ -1173,11 +1180,27 @@ class Viewer {
     if (this._studioManager.hasComposer) {
       this._studioManager.render();
     } else {
-      this.renderer.render(
-        this.rendered.scene,
-        this.rendered.camera.getCamera(),
-      );
-      this._renderCapOutline();
+      const scene = this.rendered.scene;
+      const camera = this.rendered.camera.getCamera();
+      const height = this.state.get("height");
+      const outline = this._capOutlineDue(camera);
+      // In a split, each side's strip gets its group, its clipping caps and
+      // their outline (the outline pass composites onto the canvas, so the
+      // scissor holds it to the strip).
+      const split = this._drawSplitSides((x, width) => {
+        this.renderer.setScissor(x, 0, width, height);
+        this.renderer.setScissorTest(true);
+        this.renderer.render(scene, camera);
+        if (outline) this._drawCapOutline(camera);
+      });
+      if (split) {
+        // Off again before the overlays: the measure tools and the
+        // orientation marker draw over the whole view.
+        this.renderer.setScissorTest(false);
+      } else {
+        this.renderer.render(scene, camera);
+        if (outline) this._drawCapOutline(camera);
+      }
     }
     this.cadTools.update();
     this._renderPivotMarker();
@@ -1360,20 +1383,20 @@ class Viewer {
   }
 
   /**
-   * Draw the outline of the clip caps over the frame (Clip tab active only). Skipped
-   * while the camera moves (drag, wheel, damping, preset views): the outline pass
-   * renders faces and caps a second time, so it is drawn once the camera has been
-   * still for {@link CAP_OUTLINE_SETTLE_MS}.
+   * Whether this frame draws the outline of the clip caps (Clip tab active only).
+   * Not while the camera moves (drag, wheel, damping, preset views): the outline
+   * pass renders faces and caps a second time, so it is drawn once the camera has
+   * been still for {@link CAP_OUTLINE_SETTLE_MS}. Asked once per frame, since it
+   * notes the camera; a split frame draws the outline once per side.
    */
-  private _renderCapOutline(): void {
+  private _capOutlineDue(camera: THREE.Camera): boolean {
     const clipping = this.rendered.clipping;
-    if (!this.renderer.localClippingEnabled || !clipping.hasCaps) return;
-    const camera = this.rendered.camera.getCamera();
+    if (!this.renderer.localClippingEnabled || !clipping.hasCaps) return false;
     if (this._cameraMovedSinceLastOutline(camera)) {
       this._scheduleCapOutline();
-      return;
+      return false;
     }
-    this._drawCapOutline(camera);
+    return true;
   }
 
   /** Draw the cap outline as seen from `camera` over the frame. */
@@ -1440,6 +1463,9 @@ class Viewer {
     this.setSpaceMouse(false);
     this.setToolActive(false);
     this._contextMenu.dispose();
+    this._splitDivider?.dispose();
+    this._splitDivider = null;
+    this._split = null;
     this.clear();
 
     this._capOutline?.dispose();
@@ -2009,6 +2035,7 @@ class Viewer {
     // camera; sized to the canvas. Re-rendered lazily and clip-synced in update().
     this.idPicker = new IdPicker(this.renderer, nestedGroup.registry);
     this.idPicker.attach(scene, camera);
+    this.idPicker.drawSides = (draw) => this._drawSplitSides(draw);
     this.idPicker.setSize(this.state.get("cadWidth"), this.state.get("height"));
     // Scale the pick depth bias to the scene so it stays a small constant world
     // distance (independent of the camera near/far spread — see IdPicker.setSceneRadius).
@@ -2776,6 +2803,100 @@ class Viewer {
     this.rendered.treeview.hideAll();
     const showEdges = this._studioManager.isActive ? 0 : 1;
     this.setState(id, [1, showEdges], nodeType);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Split View
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Draw two groups of the model at the same place through one camera, `left`
+   * left of a vertical divider and `right` right of it (see {@link SplitView}).
+   * The user drags the divider; double-click puts it back in the middle.
+   *
+   * A split set while one is on keeps the divider where it is, unless it gives
+   * a `position`, so a host can swap the sides or relabel them without moving
+   * it; the divider's place is also kept across new models. A host that keeps
+   * the place itself passes `position` and hears of the user's drags through
+   * `onMoved`. `null` turns the split off; the next one starts in the middle.
+   * The groups are looked up at every frame, so the split may be set before the
+   * model that holds them. Each side draws its own clipping caps and their
+   * outline.
+   *
+   * Not drawn in Studio mode, whose composer draws the scene in its own passes.
+   * TODO: split in Studio mode (the composer would draw each side's strip),
+   * and in {@link captureView}, which draws both groups over each other.
+   * @param options - the groups' paths and labels, or null for no split.
+   * @public
+   */
+  setSplit(options: SplitOptions | null): void {
+    if (options === null) {
+      this._split = null;
+      this._splitDivider?.dispose();
+      this._splitDivider = null;
+    } else {
+      if (this._split === null) {
+        this._split = new SplitView(options);
+        this._splitDivider = new SplitDivider(
+          this.display.cadView,
+          this.setSplitPosition,
+          (position) => {
+            this.setSplitPosition(position);
+            this._split?.options.onMoved?.(this._split.position);
+          },
+        );
+        // First in the view, as the view cube is: over the canvas, under
+        // every panel (the measure tools', the status line) after it.
+        this.display.cadView.prepend(this._splitDivider.element);
+      }
+      this._split.options = options;
+      if (options.position !== undefined) {
+        this._split.position = Math.min(1, Math.max(0, options.position));
+      }
+      this._splitDivider!.setPosition(this._split.position);
+      this._splitDivider!.setLabels(
+        options.leftLabel ?? "",
+        options.rightLabel ?? "",
+      );
+    }
+    this.idPicker?.setDirty();
+    this.update(true, false);
+  }
+
+  /**
+   * Move the split's divider to `position`, a share of the view's width from
+   * its left edge (0 to 1). Nothing without a split.
+   * @public
+   */
+  setSplitPosition = (position: number): void => {
+    if (this._split === null) return;
+    this._split.position = Math.min(1, Math.max(0, position));
+    this._splitDivider?.setPosition(this._split.position);
+    // The pick buffer is drawn split too: what is under the cursor changed.
+    this.idPicker?.setDirty();
+    this.update(true, false);
+  };
+
+  /**
+   * The split on screen: its groups, labels and the divider's place as a share
+   * of the view's width; null without a split.
+   * @public
+   */
+  getSplit(): (SplitOptions & { position: number }) | null {
+    if (this._split === null) return null;
+    return { ...this._split.options, position: this._split.position };
+  }
+
+  /** Draw each side of the split with {@link SplitView.drawSides}; false without a split to draw. */
+  private _drawSplitSides(draw: (x: number, width: number) => void): boolean {
+    if (this._split === null || this._studioManager.isActive) return false;
+    const clipping = this.rendered.clipping;
+    return this._split.drawSides(
+      this.rendered.nestedGroup.groups,
+      this.state.get("cadWidth"),
+      draw,
+      (group) => clipping.capsUnder(group),
+    );
   }
 
   // ---------------------------------------------------------------------------

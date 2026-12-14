@@ -978,6 +978,17 @@ export class IdPicker {
    */
   readonly positionSupported: boolean;
 
+  /**
+   * How the view is split, or null when it is not: called with a function that
+   * draws one strip of the view (x, width in CSS pixels), it calls it once per
+   * side with only that side's objects visible, and says whether it did (see
+   * `SplitView.drawSides`). The pick buffer is then drawn the same way, so a
+   * pick on either side finds what is drawn there.
+   */
+  drawSides:
+    | ((draw: (x: number, width: number) => void) => boolean)
+    | null = null;
+
   constructor(renderer: THREE.WebGLRenderer, registry: ComponentRegistry) {
     this.renderer = renderer;
     this.registry = registry;
@@ -1310,11 +1321,28 @@ export class IdPicker {
       renderer.setRenderTarget(target); // viewport follows the target size
       renderer.setClearColor(0x000000, 0); // 0 = BACKGROUND_ID
       renderer.clear();
-      this._pass(camera, PICK_LAYER.FACE, this.faceMaterial!);
-      this._pass(camera, PICK_LAYER.FACE_BACK, this.faceBackMaterial!);
-      this._pass(camera, PICK_LAYER.EDGE, this.edgeMaterial!);
-      this._pass(camera, PICK_LAYER.VERTEX, this.vertexMaterial!);
+      const passes = (): void => {
+        this._pass(camera, PICK_LAYER.FACE, this.faceMaterial!);
+        this._pass(camera, PICK_LAYER.FACE_BACK, this.faceBackMaterial!);
+        this._pass(camera, PICK_LAYER.EDGE, this.edgeMaterial!);
+        this._pass(camera, PICK_LAYER.VERTEX, this.vertexMaterial!);
+      };
+      // A split view: each side's passes in its strip of the target, which is
+      // the canvas at a share of its resolution. A render target carries its
+      // own scissor, which setRenderTarget applies.
+      const scale = target.width / Math.max(1, this.width);
+      const split =
+        this.drawSides?.((x, width) => {
+          const x0 = Math.round(x * scale);
+          const x1 = Math.min(target.width, Math.round((x + width) * scale));
+          target.scissor.set(x0, 0, x1 - x0, target.height);
+          target.scissorTest = true;
+          renderer.setRenderTarget(target);
+          passes();
+        }) ?? false;
+      if (!split) passes();
     } finally {
+      target.scissorTest = false;
       camera.layers.mask = savedMask;
       scene.overrideMaterial = savedOverride;
       scene.background = savedBackground;

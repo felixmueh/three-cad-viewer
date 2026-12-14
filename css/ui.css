@@ -1226,3 +1226,75 @@ input[type="button"] {
 .tcv_view_cube_cell.tcv_view_cube_hover {
   background-color: var(--tcv-view-cube-hover-color);
 }
+
+/* Split view divider (Viewer.setSplit): a line across the CAD view with a
+   handle to drag it, and a label either side. Only the grab strip and the
+   handle take the pointer; the canvas gets everything else. No z-index: it is
+   the view's first child, so every panel after it paints over it. */
+.tcv_split_divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.tcv_split_line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background-color: var(--tcv-font-color);
+  opacity: 0.6;
+}
+
+.tcv_split_grab {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -6px;
+  width: 12px;
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+
+.tcv_split_handle {
+  position: absolute;
+  top: 50%;
+  left: -11px;
+  width: 22px;
+  height: 40px;
+  margin-top: -20px;
+  border-radius: 11px;
+  background-color: var(--tcv-font-color);
+  color: var(--tcv-bg-color, #fff);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+
+.tcv_split_label {
+  position: absolute;
+  top: 8px;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: sans-serif;
+  color: var(--tcv-font-color);
+  background-color: var(--tcv-bg-overlay-rest-color);
+}
+
+.tcv_split_label_left {
+  right: 8px;
+}
+
+.tcv_split_label_right {
+  left: 8px;
+}
