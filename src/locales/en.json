@@ -20,6 +20,7 @@
     "distance": "Measure distance between shapes",
     "properties": "Show shape properties",
     "select": "Copy shape IDs to clipboard",
+    "compare": "Compare versions",
     "pin": "Pin viewer as png",
     "help": "Help",
     "shortcut": "{{tooltip}} › {{key}}"

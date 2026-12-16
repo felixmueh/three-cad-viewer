@@ -65,10 +65,11 @@ class Toolbar {
     this.container.appendChild(button.html);
   }
 
-  addSeparator(): void {
+  addSeparator(): HTMLSpanElement {
     const html = document.createElement("span");
     html.className = "tcv_separator";
     this.container.appendChild(html);
+    return html;
   }
 
   addEllipsis(ellipsis: Ellipsis): void {

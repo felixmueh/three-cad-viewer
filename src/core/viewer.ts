@@ -95,7 +95,7 @@ import {
   decodeInstancedFormat,
   decodeInlineBuffers,
 } from "../utils/decode-instances.js";
-import type { Display } from "../ui/display.js";
+import type { CompareButtonOptions, Display } from "../ui/display.js";
 import type { Vector3Tuple, QuaternionTuple } from "three";
 import {
   CollapseState,
@@ -2885,6 +2885,24 @@ class Viewer {
   getSplit(): (SplitOptions & { position: number }) | null {
     if (this._split === null) return null;
     return { ...this._split.options, position: this._split.position };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Compare Button
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Show a compare button in the main toolbar, for a host that compares
+   * versions of the model, or hide it with null (it is hidden until set). The
+   * renderer knows nothing of what comparing means: it draws the button
+   * greyed (`enabled` false, `title` then the reason) or pressed (`active`),
+   * and calls `onClick` on a click while enabled. A click changes nothing by
+   * itself; the host sets the button again when its state changes.
+   * @param options - the button's state and click handler, or null to hide it.
+   * @public
+   */
+  setCompareButton(options: CompareButtonOptions | null): void {
+    this.display.setCompareButton(options);
   }
 
   /** Draw each side of the split with {@link SplitView.drawSides}; false without a split to draw. */

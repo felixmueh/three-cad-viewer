@@ -20,6 +20,7 @@
     "distance": "Abstand zwischen Formen messen",
     "properties": "Formeigenschaften anzeigen",
     "select": "Form-IDs in die Zwischenablage kopieren",
+    "compare": "Versionen vergleichen",
     "pin": "Ansicht als PNG anheften",
     "help": "Hilfe",
     "shortcut": "{{tooltip}} › {{key}}"

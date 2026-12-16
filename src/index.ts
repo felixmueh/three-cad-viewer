@@ -182,3 +182,6 @@ export type { SpaceMouseOptions } from "./camera/spacemouse.js";
 
 // Split view (two groups either side of a divider)
 export type { SplitOptions } from "./rendering/split-view.js";
+
+// Compare button in the main toolbar (Viewer.setCompareButton)
+export type { CompareButtonOptions } from "./ui/display.js";

@@ -203,6 +203,21 @@ const PLATFORM_KEY_NAMES: Record<Platform, Record<string, MessageId>> = {
 // =============================================================================
 
 /**
+ * The compare button as a host sets it with {@link Display.setCompareButton}.
+ * The host owns what comparing means; the button draws this and reports clicks.
+ */
+export interface CompareButtonOptions {
+  /** False greys the button out and ignores its clicks; `title` then says why. */
+  enabled: boolean;
+  /** Shown pressed, as a tool that is on. */
+  active: boolean;
+  /** The tooltip; the default names the button. */
+  title?: string;
+  /** Called on a click while enabled; the host then sets the button again. */
+  onClick: () => void;
+}
+
+/**
  * Options for Display constructor
  */
 export interface DisplayOptions {
@@ -429,6 +444,10 @@ class Display {
 
   // Filter dropdown
   shapeFilterDropDownMenu: FilterByDropDownMenu;
+
+  // Compare button (setCompareButton): its separator and what the host set
+  compareSeparator: HTMLSpanElement;
+  compareButton: CompareButtonOptions | null;
 
   // Media query for theme
   mediaQuery: MediaQueryList | undefined;
@@ -797,6 +816,20 @@ class Display {
       this.clickButtons["select"],
     ]);
 
+    // The compare button, for a host that compares versions of the model
+    // (ocp_viewer's compare mode). Hidden, with its separator, until the host
+    // turns it on with setCompareButton; it is never collapsed into an ellipsis.
+    this.compareSeparator = this.cadTool.addSeparator();
+    this.buttons["compare"] = new Button(
+      theme,
+      "compare",
+      this.t("toolbar.compare"),
+      this._onCompareClick,
+    );
+    this.cadTool.addButton(this.buttons["compare"], -1);
+    this.compareButton = null;
+    this.setCompareButton(null);
+
     listeners.add(document, "keydown", (e) => {
       if (e instanceof KeyboardEvent && e.key === "Escape" && this.help_shown) {
         e.preventDefault();
@@ -853,6 +886,43 @@ class Display {
   }
 
   /**
+   * Show the toolbar's compare button as `options` says, or hide it with null.
+   * A click does not change the button by itself: the host decides what it
+   * does and sets the button again.
+   * @param options - the button's state and click handler, or null to hide it.
+   */
+  setCompareButton(options: CompareButtonOptions | null): void {
+    const shownBefore = this.compareButton !== null;
+    this.compareButton = options;
+    const button = this.buttons["compare"];
+    button.show(options !== null);
+    this.compareSeparator.style.display = options === null ? "none" : "";
+    // Showing or hiding it changes the width the toolbar needs uncollapsed.
+    if (shownBefore !== (options !== null)) {
+      this.updateToolbarCollapse(
+        this.glass ? this.cadWidth : this.cadWidth + this.treeWidth,
+      );
+    }
+    if (options === null) return;
+    button.html.setAttribute(
+      "data-tooltip",
+      options.title ?? this.t("toolbar.compare"),
+    );
+    // Greyed by a class and aria-disabled, not the input's `disabled`: the
+    // browser sends no mouse events over a disabled input, and its tooltip,
+    // which says why, would never show.
+    const input = button.frame.querySelector("input")!;
+    input.setAttribute("aria-disabled", String(!options.enabled));
+    button.frame.classList.toggle("tcv_btn_disabled", !options.enabled);
+    // Pressed as a tool that is on (ClickButton.set).
+    button.frame.classList.toggle("tcv_btn_click2", options.active);
+  }
+
+  private _onCompareClick = (): void => {
+    if (this.compareButton?.enabled) this.compareButton.onClick();
+  };
+
+  /**
    * Calculate the width threshold for toolbar collapse.
    * @returns The threshold width in pixels.
    */
@@ -863,6 +933,8 @@ class Display {
     if (!this.state.get("selectTool")) threshold -= 30;
     if (!this.state.get("explodeTool") && !this.state.get("zscaleTool"))
       threshold -= 30;
+    // The compare button and its separator, while a host shows them.
+    if (this.compareButton !== null) threshold += 42;
     return threshold;
   }
 

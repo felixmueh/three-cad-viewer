@@ -20,6 +20,7 @@
     "distance": "测量形状间距离",
     "properties": "显示形状属性",
     "select": "复制形状 ID 到剪贴板",
+    "compare": "比较版本",
     "pin": "将视图固定为 PNG 图片",
     "help": "帮助",
     "shortcut": "{{tooltip}} › {{key}}"
