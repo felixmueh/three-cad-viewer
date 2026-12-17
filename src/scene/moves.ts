@@ -18,7 +18,20 @@ export interface GroupMove {
   /** Degrees, counter-clockwise looking down `axis`; 0 for a pure shift. */
   angle: number;
   offset: THREE.Vector3Tuple;
+  /**
+   * A text shown after the text of the labels attached to the group
+   * (`AnnotationLabel.group`) while the loop plays, e.g. "(shown ×10)" for a
+   * move the host exaggerates; none at rest.
+   */
+  labelNote?: string | undefined;
 }
+
+/**
+ * The key in a group's `userData` that holds its move's
+ * {@link GroupMove.labelNote} while the loop plays, which the annotation
+ * overlay reads: the overlay draws from the groups, not from the loop.
+ */
+export const LABEL_NOTE_KEY = "movesLabelNote";
 
 /** Why the viewer ended a move loop on its own (see {@link MovesOptions.onStop}). */
 export type MovesStopReason = "explode" | "animation" | "model";
@@ -133,6 +146,7 @@ export class MoveLoop {
       const parentWorld =
         group.parent?.matrixWorld.clone() ?? new THREE.Matrix4();
       group.updateMatrix();
+      if (move.labelNote) group.userData[LABEL_NOTE_KEY] = move.labelNote;
       return [
         {
           group,
@@ -162,11 +176,12 @@ export class MoveLoop {
     return resumeIn * 1000;
   }
 
-  /** Every group back where it is drawn. */
+  /** Every group back where it is drawn, its labels without their note. */
   restore(): void {
     for (const { group, restPosition, restQuaternion } of this.groups) {
       group.position.copy(restPosition);
       group.quaternion.copy(restQuaternion);
+      delete group.userData[LABEL_NOTE_KEY];
     }
   }
 

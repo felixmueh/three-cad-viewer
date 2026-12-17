@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { LABEL_NOTE_KEY } from "./moves.js";
 
 // =============================================================================
 // Data format (`shapes.annotations`, root node only)
@@ -34,7 +35,8 @@ export interface AnnotationLabel {
    * Path of a group in the model tree that the label is attached to: it then
    * travels with the group when the group moves (a move loop, explode, the
    * model's animation). `at` and a model point `leader` are where the label is
-   * with the group where it is drawn.
+   * with the group where it is drawn. While a move loop plays a move with a
+   * `labelNote` for the group, the label shows that note after its text.
    */
   group?: string | undefined;
 }
@@ -272,10 +274,12 @@ class AnnotationOverlay extends THREE.Mesh<
     if (width < 1 || height < 1) return;
 
     camera.updateMatrixWorld();
-    const groupPlaces: number[] = [];
+    const groupPlaces: (number | string)[] = [];
     for (const { group } of this.attachments.values()) {
       group.updateWorldMatrix(true, false);
       groupPlaces.push(...group.matrixWorld.elements);
+      // A loop that stops with the group at rest changes no place, only the note.
+      groupPlaces.push(String(group.userData[LABEL_NOTE_KEY] ?? ""));
     }
     const signature = [
       width,
@@ -641,17 +645,22 @@ class AnnotationOverlay extends THREE.Mesh<
     this.queuePlate(c, dim.text, color, color);
   }
 
-  /** The label with its points where its group is now; as it is without one. */
+  /**
+   * The label with its points where its group is now, and its group's move
+   * note after its text; as it is without a group.
+   */
   private placedWithGroup(label: AnnotationLabel): AnnotationLabel {
     const attachment = this.attachments.get(label);
     if (attachment === undefined) return label;
+    const note = attachment.group.userData[LABEL_NOTE_KEY];
+    const text = note ? `${label.text} ${note}` : label.text;
     const world = attachment.group.matrixWorld;
     const at = attachment.at.clone().applyMatrix4(world).toArray();
     const leader =
       attachment.leader === null
         ? label.leader
         : attachment.leader.clone().applyMatrix4(world).toArray();
-    return { ...label, at, leader };
+    return { ...label, text, at, leader };
   }
 
   private drawLabel(

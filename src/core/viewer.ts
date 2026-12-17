@@ -2937,7 +2937,7 @@ class Viewer {
    *
    * Renders only while a group moves: the render loop stops during the pauses
    * and when the loop ends. Labels attached to a group (`AnnotationLabel.group`)
-   * travel with it.
+   * travel with it, showing its move's `labelNote` while the loop plays.
    *
    * TODO: the clipping caps of a moving part stay where the part is drawn, as
    * they do under explode.

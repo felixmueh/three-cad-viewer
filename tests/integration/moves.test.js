@@ -338,4 +338,29 @@ describe("Moves", () => {
     expect(moving[0]).toBeCloseTo(atRest.fixed[0], 3);
     expect(moving[1]).toBeCloseTo(atRest.fixed[1], 3);
   });
+
+  test("a move's label note shows after its group's labels while the loop plays", async () => {
+    const viewer = await setup((shapes) => {
+      shapes.annotations = {
+        labels: [
+          { at: [0, 0, 0], text: "Δz +0.10", group: RED },
+          { at: [0, 0, -10], text: "fixed" },
+        ],
+      };
+      return shapes;
+    });
+    viewer.startMoves({ moves: [{ ...shift(RED), labelNote: "(shown ×10)" }] });
+    vi.advanceTimersByTime(500);
+    viewer.update(true, false);
+    expect(Object.keys(labelsOnScreen(viewer)).sort()).toEqual([
+      "fixed",
+      "Δz +0.10 (shown ×10)",
+    ]);
+
+    viewer.stopMoves();
+    expect(Object.keys(labelsOnScreen(viewer)).sort()).toEqual([
+      "fixed",
+      "Δz +0.10",
+    ]);
+  });
 });
