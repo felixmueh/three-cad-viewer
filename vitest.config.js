@@ -25,6 +25,10 @@ export default defineConfig({
       ],
     },
 
+    // At most 4 test workers: one per core (16 here), at 130-450 MB each, once
+    // filled the swap and crashed the machine (2026-12-17).
+    maxWorkers: 4,
+
     // Globals (optional - allows using expect, test, describe without importing)
     globals: true,
 
