@@ -203,7 +203,6 @@ describe("Moves", () => {
     viewer.stopMoves();
     expect(group.position.equals(position)).toBe(true);
     expect(group.quaternion.equals(quaternion)).toBe(true);
-    expect(viewer.hasMoves()).toBe(false);
     vi.advanceTimersByTime(100); // the loop's last render, 50 ms after it stops
     expect(rendersIn(viewer, 5000)).toBe(0);
     expect(viewer.hasAnimationLoop).toBe(false);
@@ -240,7 +239,6 @@ describe("Moves", () => {
     press(viewer, " ");
     press(viewer, "Escape");
     vi.advanceTimersByTime(1100);
-    expect(viewer.hasMoves()).toBe(true);
     expect(worldPosition(viewer, RED)[2]).toBeLessThan(-4);
   });
 
@@ -252,7 +250,6 @@ describe("Moves", () => {
     vi.advanceTimersByTime(1100);
 
     viewer.setExplode(true);
-    expect(viewer.hasMoves()).toBe(false);
     expect(onStop).toHaveBeenCalledWith("explode");
     expect(viewer.state.get("animationMode")).toBe("explode");
     // Explode starts from the drawn places: undone, it puts the box there.
@@ -291,7 +288,6 @@ describe("Moves", () => {
 
     // Space plays the model's animation: the loop ends, nothing told by the host
     press(viewer, " ");
-    expect(viewer.hasMoves()).toBe(false);
     expect(onStop).toHaveBeenCalledWith("animation");
     vi.advanceTimersByTime(500);
 
@@ -306,7 +302,6 @@ describe("Moves", () => {
     const onStop = vi.fn();
     viewer.startMoves({ moves: [shift(RED)], onStop });
     viewer.clear();
-    expect(viewer.hasMoves()).toBe(false);
     expect(onStop).toHaveBeenCalledWith("model");
   });
 

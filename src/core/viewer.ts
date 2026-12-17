@@ -2941,7 +2941,7 @@ class Viewer {
    *
    * TODO: the clipping caps of a moving part stay where the part is drawn, as
    * they do under explode.
-   * @param options - the groups' moves and the timing.
+   * @param options - the groups' moves.
    * @public
    */
   startMoves(options: MovesOptions): void {
@@ -2970,11 +2970,6 @@ class Viewer {
     this.setLoopReason("moves", false);
     this.idPicker?.setDirty();
     this.update(true, false);
-  }
-
-  /** Whether a loop of {@link startMoves} plays. @public */
-  hasMoves(): boolean {
-    return this._moves !== null;
   }
 
   /** The viewer ends the loop itself (see {@link MovesOptions.onStop}). */

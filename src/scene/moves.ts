@@ -39,10 +39,6 @@ export type MovesStopReason = "explode" | "animation" | "model";
 /** A move loop, see `Viewer.startMoves`. */
 export interface MovesOptions {
   moves: GroupMove[];
-  /** Seconds the groups rest at each end; default 1. */
-  pause?: number;
-  /** Seconds one way takes; default 2.2. */
-  duration?: number;
   /**
    * Called when the viewer ends the loop itself, not when the host calls
    * `stopMoves`: explode or the model's own animation started ("explode",
@@ -52,8 +48,11 @@ export interface MovesOptions {
   onStop?: (reason: MovesStopReason) => void;
 }
 
-const DEFAULT_PAUSE_S = 1;
-const DEFAULT_DURATION_S = 2.2;
+// The loop's timing is fixed, as the compare spec has it: no speed control.
+/** Seconds the groups rest at each end. */
+const PAUSE_S = 1;
+/** Seconds one way takes. */
+const DURATION_S = 2.2;
 
 // =============================================================================
 // The loop's timing
@@ -71,18 +70,18 @@ function smoothstep(x: number): number {
  * waiting a pause first: drawn -> came from, pause, came from -> drawn, pause.
  * `resumeIn` is how many seconds a pause still lasts (0 while moving).
  */
-function loopAt(
-  elapsed: number,
-  duration: number,
-  pause: number,
-): { drawn: number; resumeIn: number } {
-  const period = 2 * (duration + pause);
+function loopAt(elapsed: number): { drawn: number; resumeIn: number } {
+  const period = 2 * (DURATION_S + PAUSE_S);
   const t = elapsed % period;
-  if (t < duration) return { drawn: 1 - smoothstep(t / duration), resumeIn: 0 };
-  if (t < duration + pause) return { drawn: 0, resumeIn: duration + pause - t };
-  if (t < 2 * duration + pause) {
+  if (t < DURATION_S) {
+    return { drawn: 1 - smoothstep(t / DURATION_S), resumeIn: 0 };
+  }
+  if (t < DURATION_S + PAUSE_S) {
+    return { drawn: 0, resumeIn: DURATION_S + PAUSE_S - t };
+  }
+  if (t < 2 * DURATION_S + PAUSE_S) {
     return {
-      drawn: smoothstep((t - duration - pause) / duration),
+      drawn: smoothstep((t - DURATION_S - PAUSE_S) / DURATION_S),
       resumeIn: 0,
     };
   }
@@ -97,18 +96,21 @@ interface MovingGroup {
   group: THREE.Object3D;
   move: GroupMove;
   axis: THREE.Vector3;
-  /** The group's own transform where it is drawn, put back on {@link MoveLoop.restore}. */
+  /**
+   * The group's own transform where it is drawn: each pose starts from it,
+   * and {@link MoveLoop.restore} puts it back.
+   */
   restPosition: THREE.Vector3;
   restQuaternion: THREE.Quaternion;
-  /** The parent's frame and the group's drawn local matrix, fixed at the start. */
+  /** The parent's frame, fixed at the start. */
   parentWorld: THREE.Matrix4;
   parentWorldInverse: THREE.Matrix4;
-  restLocal: THREE.Matrix4;
 }
 
 const _delta = new THREE.Matrix4();
 const _step = new THREE.Matrix4();
 const _local = new THREE.Matrix4();
+const _rest = new THREE.Matrix4();
 const _scale = new THREE.Vector3();
 
 /**
@@ -129,7 +131,7 @@ export class MoveLoop {
 
   /**
    * @param groups - the model's groups by path; moves of paths not in it are skipped.
-   * @param options - the moves and their timing.
+   * @param options - the moves.
    * @param nowMs - the clock at the start, in milliseconds.
    */
   constructor(
@@ -145,7 +147,6 @@ export class MoveLoop {
       group.updateWorldMatrix(true, false);
       const parentWorld =
         group.parent?.matrixWorld.clone() ?? new THREE.Matrix4();
-      group.updateMatrix();
       if (move.labelNote) group.userData[LABEL_NOTE_KEY] = move.labelNote;
       return [
         {
@@ -156,7 +157,6 @@ export class MoveLoop {
           restQuaternion: group.quaternion.clone(),
           parentWorld,
           parentWorldInverse: parentWorld.clone().invert(),
-          restLocal: group.matrix.clone(),
         },
       ];
     });
@@ -167,11 +167,7 @@ export class MoveLoop {
    * @returns how many milliseconds the groups rest from now on (0 while they move).
    */
   frame(nowMs: number): number {
-    const { drawn, resumeIn } = loopAt(
-      (nowMs - this.startMs) / 1000,
-      this.options.duration ?? DEFAULT_DURATION_S,
-      this.options.pause ?? DEFAULT_PAUSE_S,
-    );
+    const { drawn, resumeIn } = loopAt((nowMs - this.startMs) / 1000);
     for (const moving of this.groups) this.pose(moving, drawn);
     return resumeIn * 1000;
   }
@@ -195,7 +191,7 @@ export class MoveLoop {
    * transform is that change seen in its parent's frame.
    */
   private pose(moving: MovingGroup, drawn: number): void {
-    const { move, axis } = moving;
+    const { group, move, axis } = moving;
     const [cx, cy, cz] = move.center;
     const [ox, oy, oz] = move.offset;
     _delta.makeTranslation(-(cx + ox), -(cy + oy), -(cz + oz));
@@ -206,13 +202,14 @@ export class MoveLoop {
     _delta.premultiply(_step);
     _step.makeTranslation(cx + drawn * ox, cy + drawn * oy, cz + drawn * oz);
     _delta.premultiply(_step);
+    _rest.compose(moving.restPosition, moving.restQuaternion, group.scale);
     _local
       .copy(moving.parentWorldInverse)
       .multiply(_delta)
       .multiply(moving.parentWorld)
-      .multiply(moving.restLocal);
+      .multiply(_rest);
     // A rigid change keeps the group's scale; leave it as it is rather than
     // take back a scale with rounding errors in it.
-    _local.decompose(moving.group.position, moving.group.quaternion, _scale);
+    _local.decompose(group.position, group.quaternion, _scale);
   }
 }
