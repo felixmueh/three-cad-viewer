@@ -185,3 +185,10 @@ export type { SplitOptions } from "./rendering/split-view.js";
 
 // Compare button in the main toolbar (Viewer.setCompareButton)
 export type { CompareButtonOptions } from "./ui/display.js";
+
+// Move loops (groups gliding between two places, Viewer.startMoves)
+export type {
+  GroupMove,
+  MovesOptions,
+  MovesStopReason,
+} from "./scene/moves.js";

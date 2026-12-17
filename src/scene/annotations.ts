@@ -30,6 +30,13 @@ export interface AnnotationLabel {
    * offset in screen pixels (y up), `[x, y, z]` a model point for the plate.
    */
   leader?: [number, number] | Point3 | null | undefined;
+  /**
+   * Path of a group in the model tree that the label is attached to: it then
+   * travels with the group when the group moves (a move loop, explode, the
+   * model's animation). `at` and a model point `leader` are where the label is
+   * with the group where it is drawn.
+   */
+  group?: string | undefined;
 }
 
 /** Edges to highlight, as segment pairs: [x0,y0,z0, x1,y1,z1, ...]. */
@@ -46,6 +53,16 @@ export interface AnnotationFaces {
   triangles: number[];
   color?: string | undefined;
   opacity?: number | undefined;
+}
+
+/**
+ * A label's group (see {@link AnnotationLabel.group}) and the label's points in
+ * that group's own frame, so they follow its transform.
+ */
+interface Attachment {
+  group: THREE.Object3D;
+  at: THREE.Vector3;
+  leader: THREE.Vector3 | null;
 }
 
 /** The model's clip planes (updated in place) and its clip intersection mode. */
@@ -160,6 +177,8 @@ class AnnotationOverlay extends THREE.Mesh<
 > {
   private readonly data: AnnotationsData;
   private readonly center: THREE.Vector3;
+  /** The labels attached to a group, by label. */
+  private readonly attachments: Map<AnnotationLabel, Attachment>;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly texture: THREE.CanvasTexture;
@@ -171,7 +190,11 @@ class AnnotationOverlay extends THREE.Mesh<
   /** Plates are drawn last, over every line of the frame. */
   private plates: (() => void)[] = [];
 
-  constructor(data: AnnotationsData, center: THREE.Vector3) {
+  constructor(
+    data: AnnotationsData,
+    center: THREE.Vector3,
+    groups: Record<string, THREE.Object3D>,
+  ) {
     const canvas = document.createElement("canvas");
     canvas.width = 2;
     canvas.height = 2;
@@ -206,6 +229,24 @@ class AnnotationOverlay extends THREE.Mesh<
     this.renderOrder = RENDER_ORDER + 10;
     this.data = data;
     this.center = center.clone();
+    // The groups are where they are drawn now, as the model has just been
+    // built: the label's points in a group's own frame are found once.
+    this.attachments = new Map();
+    for (const label of data.labels ?? []) {
+      const group = label.group === undefined ? undefined : groups[label.group];
+      if (group === undefined) continue;
+      group.updateWorldMatrix(true, false);
+      const toGroup = group.matrixWorld.clone().invert();
+      const leader = label.leader;
+      this.attachments.set(label, {
+        group,
+        at: new THREE.Vector3(...label.at).applyMatrix4(toGroup),
+        leader:
+          leader != null && leader.length === 3
+            ? new THREE.Vector3(...(leader as Point3)).applyMatrix4(toGroup)
+            : null,
+      });
+    }
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d")!;
     this.texture = texture;
@@ -231,12 +272,18 @@ class AnnotationOverlay extends THREE.Mesh<
     if (width < 1 || height < 1) return;
 
     camera.updateMatrixWorld();
+    const groupPlaces: number[] = [];
+    for (const { group } of this.attachments.values()) {
+      group.updateWorldMatrix(true, false);
+      groupPlaces.push(...group.matrixWorld.elements);
+    }
     const signature = [
       width,
       height,
       dpr,
       ...camera.matrixWorld.elements,
       ...camera.projectionMatrix.elements,
+      ...groupPlaces,
     ].join(",");
     if (signature === this.signature) return;
     this.signature = signature;
@@ -305,7 +352,7 @@ class AnnotationOverlay extends THREE.Mesh<
     // Labels first: they mark a point and move only when they must; a
     // dimension's text has more places to go.
     for (const label of this.data.labels ?? []) {
-      this.drawLabel(label, project);
+      this.drawLabel(this.placedWithGroup(label), project);
     }
     (this.data.dims ?? []).forEach((dim, i) => this.drawDim(dim, i, project));
     for (const plate of this.plates) plate();
@@ -592,6 +639,19 @@ class AnnotationOverlay extends THREE.Mesh<
       this.stroke([mid, c], color, 1);
     }
     this.queuePlate(c, dim.text, color, color);
+  }
+
+  /** The label with its points where its group is now; as it is without one. */
+  private placedWithGroup(label: AnnotationLabel): AnnotationLabel {
+    const attachment = this.attachments.get(label);
+    if (attachment === undefined) return label;
+    const world = attachment.group.matrixWorld;
+    const at = attachment.at.clone().applyMatrix4(world).toArray();
+    const leader =
+      attachment.leader === null
+        ? label.leader
+        : attachment.leader.clone().applyMatrix4(world).toArray();
+    return { ...label, at, leader };
   }
 
   private drawLabel(
@@ -884,6 +944,7 @@ class Annotations extends THREE.Group {
     center: THREE.Vector3,
     radius: number,
     clip: AnnotationClipping,
+    groups: Record<string, THREE.Object3D>,
   ) {
     super();
     this.name = "annotations";
@@ -899,7 +960,7 @@ class Annotations extends THREE.Group {
       (data.labels?.length ?? 0) > 0 ||
       Boolean(data.caption) ||
       Boolean(data.scale_bar);
-    if (overlay) this.add(new AnnotationOverlay(data, center));
+    if (overlay) this.add(new AnnotationOverlay(data, center, groups));
   }
 
   dispose(): void {
@@ -920,15 +981,18 @@ class Annotations extends THREE.Group {
  * @param center - centre of the model, where the scale bar measures.
  * @param radius - radius of the model, for the depth bias of the highlights.
  * @param clip - the model's clip planes, which clip the highlights too.
+ * @param groups - the model's groups by path, which labels may be attached to.
+ *   TODO: dimensions and highlights attached to a group; only labels follow one.
  */
 function createAnnotations(
   data: AnnotationsData | null | undefined,
   center: THREE.Vector3,
   radius: number,
   clip: AnnotationClipping,
+  groups: Record<string, THREE.Object3D> = {},
 ): Annotations | null {
   if (data == null || typeof data !== "object") return null;
-  return new Annotations(data, center, radius, clip);
+  return new Annotations(data, center, radius, clip, groups);
 }
 
 export { Annotations, createAnnotations };

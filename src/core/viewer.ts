@@ -76,6 +76,11 @@ import {
 } from "../rendering/id-picking.js";
 import { CapOutlinePass } from "../rendering/cap-outline.js";
 import { SplitView, type SplitOptions } from "../rendering/split-view.js";
+import {
+  MoveLoop,
+  type MovesOptions,
+  type MovesStopReason,
+} from "../scene/moves.js";
 import { type PickedComponent } from "../rendering/picked.js";
 import {
   PickingController,
@@ -138,7 +143,7 @@ const GHOST_EDGE_OPACITY = 0.2;
  * Why the viewer renders continuously (see {@link Viewer.setLoopReason}): an
  * animation is playing, a measure/select tool is active, or a screenshot is taken.
  */
-export type LoopReason = "animation" | "tool" | "capture";
+export type LoopReason = "animation" | "tool" | "capture" | "moves";
 
 /**
  * How long the render loop keeps running after the last input while a measure or
@@ -289,7 +294,7 @@ export interface CaptureViewOptions {
 }
 
 /** Why part positions in an image differ from the modelled ones, or null. */
-export type Displacement = "explode" | "animation" | null;
+export type Displacement = "explode" | "animation" | "moves" | null;
 
 /** Result of {@link Viewer.captureView}. */
 export interface CaptureViewResult {
@@ -305,7 +310,7 @@ export interface CaptureViewResult {
     up: THREE.Vector3Tuple;
     zoom: number;
   };
-  /** Whether the parts are shown displaced (explode, a started animation). */
+  /** Whether the parts are shown displaced (explode, a started animation, a move loop). */
   displaced: Displacement;
 }
 
@@ -545,6 +550,11 @@ class Viewer {
   private _split: SplitView | null = null;
   /** The split's divider over the CAD view; there while {@link _split} is. */
   private _splitDivider: SplitDivider | null = null;
+
+  /** Groups gliding back and forth, see {@link startMoves}; null without. */
+  private _moves: MoveLoop | null = null;
+  /** Starts the render loop again when the moving groups' pause ends. */
+  private _movesResumeTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Studio mode orchestration (owns composer, floor, shadow lights, env manager)
   private _studioManager!: StudioManager;
@@ -978,7 +988,10 @@ class Viewer {
    * @param fraction - relative time between 0 and 1.
    */
   setRelativeTime(fraction: number): void {
-    if (fraction !== 0) this._animationStarted = true;
+    if (fraction !== 0) {
+      this._endMoves("animation");
+      this._animationStarted = true;
+    }
     this.animation.setRelativeTime(fraction);
     this.state.set("animationSliderValue", fraction * 1000);
     // Setting a time pauses the animation: stop the loop and show the new pose.
@@ -1092,6 +1105,9 @@ class Viewer {
       this.renderer.clear();
     }
 
+    // Before anything reads the groups' places (hover picking, the pick buffer).
+    this._stepMoves();
+
     // Hover preselection (always-on for non-GDS models; gated internally on the
     // active drag and the GDS format).
     this.pickingController.handleHover();
@@ -1139,7 +1155,8 @@ class Viewer {
       const clipSig = clipSignature(planes, intersection);
       // A running animation/explode moves object transforms every frame (the cadence
       // diffs the camera only), so re-render the pick buffer while it plays.
-      const animating = this.animation.clipAction?.isRunning() === true;
+      const animating =
+        this.animation.clipAction?.isRunning() === true || this._moves !== null;
       if (clipSig !== this._lastClipSig) {
         // clip changed → re-sync the pick material (also marks the buffer stale)
         this.idPicker.setClippingPlanes(planes, intersection);
@@ -1211,7 +1228,9 @@ class Viewer {
 
     if (
       this.lastBbox != null &&
-      (this.lastBbox.needsUpdate || this.bboxNeedsUpdate)
+      (this.lastBbox.needsUpdate ||
+        this.bboxNeedsUpdate ||
+        this._moves !== null)
     ) {
       console.debug("updated bbox");
       this.lastBbox.bbox.update();
@@ -1535,6 +1554,11 @@ class Viewer {
       // Hide the topo filter (+ detach its shortcuts) for a clean cleared canvas.
       this.display.shapeFilterDropDownMenu.show(false);
 
+      // The loop's groups go with the model; the host hears of it last, once
+      // the viewer is cleared.
+      const moves = this._moves;
+      this._clearMoves();
+
       // stop animation (a tool that stays on starts it again with the next input)
       this._loopReasons.clear();
       if (this._toolLoopTimer !== null) clearTimeout(this._toolLoopTimer);
@@ -1622,6 +1646,7 @@ class Viewer {
 
       this._rendered = null;
       this.ready = false;
+      moves?.options.onStop?.("model");
     }
 
     if (this.shapes != null) {
@@ -1991,6 +2016,7 @@ class Viewer {
         planes: clipping.clipPlanes,
         intersection: () => this.state.get("clipIntersection") === true,
       },
+      nestedGroup.groups,
     );
     if (annotations !== null) scene.add(annotations);
 
@@ -2547,6 +2573,7 @@ class Viewer {
     if (!this.clipAction) return;
     switch (btn) {
       case "play":
+        this._endMoves("animation");
         this._animationStarted = true;
         if (this.clipAction.paused) {
           this.clipAction.paused = false;
@@ -2642,7 +2669,8 @@ class Viewer {
   /**
    * Whether picked points are positions on the model: not while parts may be
    * displaced from their model positions — explode mode, an animation that was
-   * played or scrubbed and not stopped since (Stop puts the parts back), a z-scale
+   * played or scrubbed and not stopped since (Stop puts the parts back), a move
+   * loop, a z-scale
    * other than 1. PickHost member.
    */
   pointsOnModel(): boolean {
@@ -2651,14 +2679,16 @@ class Viewer {
   }
 
   /**
-   * Why parts are not at their modelled positions: explode mode, or an animation
-   * that was played or scrubbed and not stopped; null when they are. (The z-scale
+   * Why parts are not at their modelled positions: explode mode, an animation
+   * that was played or scrubbed and not stopped, or a move loop
+   * ({@link startMoves}); null when they are. (The z-scale
    * is checked by {@link pointsOnModel} only.)
    */
   private _displacement(): Displacement {
     const mode = this.state.get("animationMode");
     if (mode === "explode") return "explode";
     if (mode === "animation" && this._animationStarted) return "animation";
+    if (this._moves !== null) return "moves";
     return null;
   }
 
@@ -2885,6 +2915,98 @@ class Viewer {
   getSplit(): (SplitOptions & { position: number }) | null {
     if (this._split === null) return null;
     return { ...this._split.options, position: this._split.position };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Moves
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Play the given groups' moves as a loop until {@link stopMoves}: each group
+   * glides from where it is drawn to where its move came from, rests there,
+   * glides back and rests again ({@link MoveLoop}), eased at each end. Shows no
+   * animation controls (no speed, no scrubbing): the host has its own toggle.
+   * A loop set while one plays replaces it.
+   *
+   * Explode and the model's own animation move the same groups, so one ends the
+   * other: starting the loop turns explode off and stops the model's animation,
+   * and starting either of those ends the loop and tells the host through
+   * `onStop`; so does clearing the model. Space and Escape act on the model's
+   * animation only.
+   *
+   * Renders only while a group moves: the render loop stops during the pauses
+   * and when the loop ends. Labels attached to a group (`AnnotationLabel.group`)
+   * travel with it.
+   *
+   * TODO: the clipping caps of a moving part stay where the part is drawn, as
+   * they do under explode.
+   * @param options - the groups' moves and the timing.
+   * @public
+   */
+  startMoves(options: MovesOptions): void {
+    this._clearMoves();
+    if (this.state.get("animationMode") === "explode") {
+      this.setExplode(false);
+    } else if (this._animationStarted) {
+      this.controlAnimation("stop");
+    }
+    this._moves = new MoveLoop(
+      this.rendered.nestedGroup.groups,
+      options,
+      performance.now(),
+    );
+    this.setLoopReason("moves", true);
+  }
+
+  /**
+   * End the loop of {@link startMoves} and put every group back where it is
+   * drawn. Nothing without a loop.
+   * @public
+   */
+  stopMoves(): void {
+    if (this._moves === null) return;
+    this._clearMoves();
+    this.setLoopReason("moves", false);
+    this.idPicker?.setDirty();
+    this.update(true, false);
+  }
+
+  /** Whether a loop of {@link startMoves} plays. @public */
+  hasMoves(): boolean {
+    return this._moves !== null;
+  }
+
+  /** The viewer ends the loop itself (see {@link MovesOptions.onStop}). */
+  private _endMoves(reason: MovesStopReason): void {
+    const moves = this._moves;
+    if (moves === null) return;
+    this.stopMoves();
+    moves.options.onStop?.(reason);
+  }
+
+  /** Drop the loop and its pause timer with the groups back in place; no render. */
+  private _clearMoves(): void {
+    if (this._movesResumeTimer !== null) clearTimeout(this._movesResumeTimer);
+    this._movesResumeTimer = null;
+    this._moves?.restore();
+    this._moves = null;
+  }
+
+  /**
+   * Pose the moving groups for this frame. In a pause nothing changes, so the
+   * render loop stops (this frame shows the end pose) and a timer starts it
+   * again when the pause ends.
+   */
+  private _stepMoves(): void {
+    if (this._moves === null) return;
+    const restMs = this._moves.frame(performance.now());
+    if (restMs > 0 && this._loopReasons.has("moves")) {
+      this.setLoopReason("moves", false);
+      this._movesResumeTimer = setTimeout(() => {
+        this._movesResumeTimer = null;
+        if (this._moves !== null) this.setLoopReason("moves", true);
+      }, restMs);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -5893,6 +6015,8 @@ class Viewer {
       if (currentTool) {
         this.display.setTool(currentTool, false);
       }
+      // Explode starts from the drawn places, which the loop leaves.
+      this._endMoves("explode");
       if (this.hasAnimation()) {
         this.backupAnimation();
       }
