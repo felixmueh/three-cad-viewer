@@ -1723,6 +1723,7 @@ class Viewer {
     nestedGroup.setMetalness(this.state.get("metalness"));
     nestedGroup.setRoughness(this.state.get("roughness"));
     nestedGroup.setPolygonOffset(2);
+    this._ghostSeeThrough(Object.values(nestedGroup.groups));
 
     timer.split("rendered compact shapes");
 
@@ -3228,6 +3229,22 @@ class Viewer {
     nestedGroup.setTransparent(this.state.get("transparent"));
   }
 
+  /**
+   * Ghost the objects among `groups` whose leaves ask to start see-through
+   * (`ObjectGroup.startsSeeThrough`), as {@link _ghost} does, so the user can
+   * switch them back as any ghosted part. Called once the objects have the
+   * toolbar's transparency, which this overrides for them; with the toolbar's
+   * transparency on they are transparent anyway, their edges faded as well.
+   * In Studio mode they are as a ghosted part is there.
+   */
+  private _ghostSeeThrough(groups: Iterable<THREE.Object3D>): void {
+    for (const group of groups) {
+      if (!(group instanceof ObjectGroup) || !group.startsSeeThrough) continue;
+      group.setTransparent(true);
+      this._fadeEdges(group, true);
+    }
+  }
+
   /** Fade a ghosted part's edges, or give them their full strength back. */
   private _fadeEdges(group: ObjectGroup, fade: boolean): void {
     const material = group.edgeMaterial;
@@ -4622,6 +4639,7 @@ class Viewer {
         if (nestedGroup.clipPlanes) {
           obj.setClipPlanes(nestedGroup.clipPlanes);
         }
+        this._ghostSeeThrough([obj]);
       }
     }
   }

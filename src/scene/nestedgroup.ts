@@ -98,6 +98,7 @@ interface ShapeEntry {
   loc?: [[number, number, number], [number, number, number, number]];
   renderback?: boolean;
   edge_color?: string;
+  see_through?: boolean;
   geomtype?: number | null;
   subtype?: string | null;
   texture?: { image: TextureData; width: number; height: number };
@@ -1377,6 +1378,8 @@ class NestedGroup {
           );
         }
       }
+      // The viewer ghosts it once the part has its settings (Viewer._ghostSeeThrough)
+      mesh.startsSeeThrough = shape.see_through === true;
       // support object locations
       if (shape.loc != null) {
         mesh.position.set(...shape.loc[0]);

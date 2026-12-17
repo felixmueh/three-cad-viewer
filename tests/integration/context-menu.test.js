@@ -569,6 +569,90 @@ describe("Make opaque", () => {
 });
 
 // ==============================================================================
+// Parts that start see-through
+// ==============================================================================
+
+describe("a leaf that starts see-through", () => {
+  /** The leaf `id` of a model's shapes tree. */
+  function leaf(shapes, id) {
+    for (const part of shapes.parts ?? []) {
+      if (part.id === id) return part;
+      const found = leaf(part, id);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  /** The assembly example rendered with `see_through` on the leaves `paths`. */
+  async function setupSeeThrough(paths, renderOptions = {}) {
+    const model = await loadExample("assembly");
+    for (const path of paths) leaf(model, path).see_through = true;
+    testContext = setupViewer({}, renderOptions);
+    const { viewer } = testContext;
+    viewer.render(model, testContext.renderOptions, testContext.viewerOptions);
+    return viewer;
+  }
+
+  function labels(viewer, path) {
+    rightClickLabel(viewer, path);
+    const found = entries(viewer).map(([label]) => label);
+    viewer._contextMenu.close();
+    return found;
+  }
+
+  test("renders as Make transparent leaves a part, and the menu offers Make opaque", async () => {
+    const viewer = await setupSeeThrough([BOX]);
+    expect(transparentLeaves(viewer)).toEqual([BOX]);
+    const box = viewer.rendered.nestedGroup.groups[BOX];
+    expect(box.front.material.opacity).toBeLessThan(1);
+    expect(box.edgeMaterial.opacity).toBeCloseTo(0.2);
+    const cone = viewer.rendered.nestedGroup.groups[CONE];
+    expect(cone.edgeMaterial.opacity).toBe(1);
+    expect(labels(viewer, BOX)).toContain("Make opaque");
+    expect(labels(viewer, CONE)).toContain("Make transparent");
+  });
+
+  test("Make opaque makes it opaque, edges included", async () => {
+    const viewer = await setupSeeThrough([BOX, CONE]);
+    treeAction(viewer, BOX, "Make opaque");
+    expect(transparentLeaves(viewer)).toEqual([CONE]);
+    const box = viewer.rendered.nestedGroup.groups[BOX];
+    expect(box.edgeMaterial.opacity).toBe(1);
+  });
+
+  test("the toolbar's transparency button and Show all reset it", async () => {
+    let viewer = await setupSeeThrough([BOX]);
+    viewer.setTransparent(false);
+    expect(transparentLeaves(viewer)).toEqual([]);
+    expect(viewer.rendered.nestedGroup.groups[BOX].edgeMaterial.opacity).toBe(
+      1,
+    );
+    cleanup(testContext);
+
+    viewer = await setupSeeThrough([BOX]);
+    treeAction(viewer, CONE, "Show all");
+    expect(transparentLeaves(viewer)).toEqual([]);
+  });
+
+  test("with the toolbar's transparency on, all parts are transparent as before", async () => {
+    const viewer = await setupSeeThrough([BOX], { transparent: true });
+    expect(transparentLeaves(viewer)).toEqual(LEAVES);
+  });
+
+  test("a part added later may start see-through too", async () => {
+    const viewer = await setupSeeThrough([]);
+    const part = structuredClone(leaf(await loadExample("assembly"), BOX));
+    part.name = "box2";
+    part.see_through = true;
+    viewer.addPart("/c1", part);
+    expect(viewer.rendered.nestedGroup.groups["/c1/box2"].transparent).toBe(
+      true,
+    );
+    expect(transparentLeaves(viewer)).toEqual([]);
+  });
+});
+
+// ==============================================================================
 // Copy for agent
 // ==============================================================================
 
