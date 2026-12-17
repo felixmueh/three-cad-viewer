@@ -95,6 +95,13 @@ class ObjectGroup extends THREE.Group {
    * others' (ocp_viewer's compare edges overlay).
    */
   ownEdgeColor: boolean = false;
+  /**
+   * Whether the model asks for this object to start see-through (`see_through` on
+   * its leaf): the viewer ghosts it when it is rendered, as the context menu's
+   * "Make transparent" would. Only the start: the menu, "Show all" and the
+   * toolbar's transparency button change it as any ghosted part's.
+   */
+  startsSeeThrough: boolean = false;
   shapeInfo: ShapeInfo | null;
   subtype: string | null;
   renderback: boolean;

@@ -934,6 +934,12 @@ export interface Shapes {
    *  edges. For a host that draws one model's edges over another's (ocp_viewer's
    *  compare edges overlay). */
   edge_color?: string | undefined;
+  /** Whether a leaf starts see-through, as the context menu's "Make transparent"
+   *  leaves it, so the user can switch it back ("Make opaque", "Show all", the
+   *  toolbar's transparency button), unlike an `alpha`. For a host that shows a
+   *  part see-through to let the parts behind it show (ocp_viewer's
+   *  `show(see_through=)`). */
+  see_through?: boolean | undefined;
   /** Encoded texture */
   texture?: Texture | null | undefined;
   /** Bounding box */
