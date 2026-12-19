@@ -1497,9 +1497,26 @@ class AnnotationOverlay extends THREE.Mesh<
 
   private drawCaption(text: string): void {
     const { w, h } = this.plateSize(text);
-    this.placed.push({ x: 12, y: 12, w, h });
+    // Top left, moved right past the host's panels there (the glass tree).
+    const at: Rect = { x: 12, y: 12, w, h };
+    for (let moved = true; moved; ) {
+      moved = false;
+      for (const rect of this.placed) {
+        if (sharedArea(at, rect) > 0) {
+          at.x = rect.x + rect.w + 12;
+          moved = true;
+        }
+      }
+    }
+    this.placed.push(at);
     this.plates.push(() =>
-      this.plate({ x: 12, y: 12 + h / 2 }, text, LABEL_COLOR, "#7a7a7a", true),
+      this.plate(
+        { x: at.x, y: at.y + h / 2 },
+        text,
+        LABEL_COLOR,
+        "#7a7a7a",
+        true,
+      ),
     );
   }
 

@@ -214,3 +214,41 @@ describe("Keep-out areas", () => {
     expect(plates["10.00"].x).toBeLessThan(at.x - 5);
   });
 });
+
+describe("The caption", () => {
+  test("moves right past a panel over the top left", async () => {
+    const viewer = await setup({ caption: "why" });
+    const tree = {
+      getBoundingClientRect: () => ({
+        left: 0,
+        top: 0,
+        width: 250,
+        height: 400,
+      }),
+    };
+    viewer.renderer.domElement.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      width: WIDTH,
+      height: HEIGHT,
+    });
+    viewer.setAnnotationKeepOut(() => [tree]);
+    const overlay = viewer.rendered.scene.getObjectByName("annotationOverlay");
+    const ctx = overlay.ctx;
+    ctx.measureText = (text) => ({ width: 8 * text.length });
+    ctx.fillText.mockClear();
+    overlay.signature = "";
+    overlay.onBeforeRender(
+      {
+        getViewport: (v) => v.set(0, 0, WIDTH, HEIGHT),
+        getPixelRatio: () => 1,
+        domElement: { clientWidth: WIDTH, clientHeight: HEIGHT },
+      },
+      viewer.rendered.scene,
+      viewer.rendered.camera.getCamera(),
+    );
+    const [[, x, y]] = ctx.fillText.mock.calls.filter(([t]) => t === "why");
+    expect(x).toBeGreaterThan(250);
+    expect(y).toBeLessThan(60);
+  });
+});

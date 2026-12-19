@@ -113,6 +113,24 @@ describe("Annotations on moving parts", () => {
     expect(Object.keys(overlayDrawing(viewer).texts)).toEqual(["10.00"]);
   });
 
+  test("annotations put in place while the model is posed ride from where it is as built", async () => {
+    const viewer = await setup(null);
+    viewer.setGroupPoses([shift(RED, [0, 0, -4])]);
+    viewer.setAnnotations({
+      dims: [
+        {
+          a: [0, 0, 0],
+          b: [0, 0, 10],
+          text: "10.00",
+          groups: [null, RED],
+          measured: true,
+        },
+      ],
+    });
+    expect(Object.keys(overlayDrawing(viewer).texts)).toEqual(["6.00"]);
+    expect(viewer.rendered.nestedGroup.groups[RED].position.z).toBeCloseTo(-4);
+  });
+
   test("a dimension with a text of its own keeps it while its ends move", async () => {
     const viewer = await setup({
       dims: [{ a: [0, 0, 0], b: [0, 0, 10], text: "gap", groups: [null, RED] }],

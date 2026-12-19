@@ -3266,7 +3266,13 @@ class Viewer {
       scene.remove(old);
       old.dispose();
     }
+    // Annotations that ride on a group take where it is as built from the
+    // group when they are made: made while posed, they would take the pose
+    // for as built.
+    const posed = this._poses?.active === true;
+    if (posed) this._poses!.restore();
     const annotations = this._makeAnnotations(data);
+    if (posed) this._poses!.apply();
     if (annotations !== null) scene.add(annotations);
     this.update(true, false);
   }
