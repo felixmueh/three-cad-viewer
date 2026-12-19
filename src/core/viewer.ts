@@ -78,9 +78,16 @@ import { CapOutlinePass } from "../rendering/cap-outline.js";
 import { SplitView, type SplitOptions } from "../rendering/split-view.js";
 import {
   MoveLoop,
+  type GroupMove,
   type MovesOptions,
   type MovesStopReason,
 } from "../scene/moves.js";
+import { GroupPoses, type GroupPosesPause } from "../scene/poses.js";
+import {
+  CollisionIndex,
+  type CollisionOptions,
+  type CollisionPair,
+} from "../scene/collisions.js";
 import { type PickedComponent } from "../rendering/picked.js";
 import {
   PickingController,
@@ -132,6 +139,12 @@ const PIVOT_MARKER_SCALE = 5 / 6;
 
 /** Delay after the last camera change before the clip cap outline is drawn again. */
 const CAP_OUTLINE_SETTLE_MS = 150;
+
+/**
+ * The tint of parts that collide ({@link Viewer.checkCollisions}): a plain red,
+ * apart from the hover and selection highlights.
+ */
+const COLLISION_COLOR = 0xe00000;
 
 /**
  * Opacity of a ghosted part's edges ("Make transparent" in the context menu):
@@ -561,6 +574,26 @@ class Viewer {
   private _moves: MoveLoop | null = null;
   /** Starts the render loop again when the moving groups' pause ends. */
   private _movesResumeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** The model's group poses, see {@link setGroupPoses}; null until set. */
+  private _poses: GroupPoses | null = null;
+  /** Why the poses are held back, see {@link groupPosesPausedBy}. */
+  private _posesPause: GroupPosesPause | null = null;
+  /** Told when the poses are held back or drawn again. */
+  private _posesPauseListener:
+    | ((reason: GroupPosesPause | null) => void)
+    | null = null;
+  /** The model's parts for {@link checkCollisions}; built on first check. */
+  private _collisions: CollisionIndex | null = null;
+  /** The parts {@link checkCollisions} tinted, with their own colours. */
+  private _collisionTint = new Map<
+    string,
+    {
+      group: ObjectGroup;
+      color: THREE.Color | null;
+      back: THREE.Color | null;
+    }
+  >();
 
   // Studio mode orchestration (owns composer, floor, shadow lights, env manager)
   private _studioManager!: StudioManager;
@@ -996,6 +1029,7 @@ class Viewer {
   setRelativeTime(fraction: number): void {
     if (fraction !== 0) {
       this._endMoves("animation");
+      this._pauseGroupPoses("animation");
       this._animationStarted = true;
     }
     this.animation.setRelativeTime(fraction);
@@ -1137,6 +1171,7 @@ class Viewer {
 
     // Before anything reads the groups' places (hover picking, the pick buffer).
     this._stepMoves();
+    this._resumeGroupPoses();
 
     // Hover preselection (always-on for non-GDS models; gated internally on the
     // active drag and the GDS format).
@@ -1611,6 +1646,13 @@ class Viewer {
       // the viewer is cleared.
       const moves = this._moves;
       this._clearMoves();
+      // Poses, the collision index and its tint belong to the model's groups:
+      // they go with them (no restore, the groups are disposed). The host
+      // poses the next model itself.
+      this._poses = null;
+      this._posesPause = null;
+      this._collisions = null;
+      this._collisionTint.clear();
 
       // stop animation (a tool that stays on starts it again with the next input)
       this._loopReasons.clear();
@@ -2630,6 +2672,7 @@ class Viewer {
     switch (btn) {
       case "play":
         this._endMoves("animation");
+        this._pauseGroupPoses("animation");
         this._animationStarted = true;
         if (this.clipAction.paused) {
           this.clipAction.paused = false;
@@ -2650,6 +2693,11 @@ class Viewer {
         // at their model positions again and points can be copied.
         this._animationStarted = false;
         this._setAnimationPlaying(false);
+        // stop() also puts posed groups back where they are as built, when
+        // the poses were drawn while the action was bound (a tool turned
+        // explode off without stopping it): draw them again.
+        if (this._posesPause === null) this._poses?.apply();
+        this._resumeGroupPoses();
         break;
     }
   };
@@ -3006,6 +3054,9 @@ class Viewer {
     } else if (this._animationStarted) {
       this.controlAnimation("stop");
     }
+    // The loop starts from the places as built, and puts the groups back
+    // there when it ends.
+    this._pauseGroupPoses("moves");
     this._moves = new MoveLoop(
       this.rendered.nestedGroup.groups,
       options,
@@ -3023,6 +3074,7 @@ class Viewer {
     if (this._moves === null) return;
     this._clearMoves();
     this.setLoopReason("moves", false);
+    this._resumeGroupPoses();
     this.idPicker?.setDirty();
     this.update(true, false);
   }
@@ -3058,6 +3110,219 @@ class Viewer {
         if (this._moves !== null) this.setLoopReason("moves", true);
       }, restMs);
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Group poses and collisions
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Draw groups of the model at rigid poses until they change: each move maps
+   * a group's place as built onto the place it is drawn at (turned by `angle`
+   * about `axis` through `center`, then shifted by `offset`, in model
+   * coordinates; `labelNote` is not used). Moves of one path apply in list
+   * order, and a posed group inside a posed group gets its parent's pose
+   * after its own ({@link GroupPoses}), so a part on the joint chain
+   * root … j can be given as [M_j, …, M_root]. Groups not named, and groups
+   * named before but not now, are drawn as built; null or [] draws the model
+   * as built. Moves of paths not in the model are skipped.
+   *
+   * Cheap enough for every slider input: it sets a few transforms and draws
+   * one frame. Picking, the selection box, clipping, labels attached to a
+   * group and the measure tools see the parts where they are drawn; so does
+   * Copy for agent, whose click point is then a drawn place (the host says
+   * which pose it is): a pose is not a displacement ({@link pointsOnModel}).
+   *
+   * **Held back, not ended**, while something else moves the same groups from
+   * their places as built: explode, the model's own animation once played or
+   * scrubbed, and a move loop ({@link startMoves}). The groups go back to as
+   * built before that starts, and to their poses when it ends (explode off,
+   * the animation stopped, the loop stopped). Poses set meanwhile are kept
+   * for then. {@link groupPosesPausedBy} says why they are held back, and the
+   * listener of {@link setGroupPosesPauseListener} hears of each change.
+   *
+   * A new model (`clear()`) drops the poses with the groups, without telling
+   * the host: the host that keeps a pose sets it again on the new model.
+   * @param poses - the groups' moves from as built, or null for none.
+   * @public
+   */
+  setGroupPoses(poses: GroupMove[] | null): void {
+    if (!this._rendered) return;
+    this._poses ??= new GroupPoses(this.rendered.nestedGroup.groups);
+    this._poses.set(poses);
+    const displaced = this._displacement();
+    if (displaced !== null && this._poses.current !== null) {
+      // Normally restored already when the displacement started.
+      if (this._poses.active) this._poses.restore();
+      this._setPosesPause(displaced as GroupPosesPause);
+    } else {
+      this._poses.apply();
+      this._setPosesPause(null);
+    }
+    if (this.lastBbox !== null) this.lastBbox.needsUpdate = true;
+    this.idPicker?.setDirty();
+    this.update(true, false);
+  }
+
+  /**
+   * The poses as last set by {@link setGroupPoses} (also while held back);
+   * null for none.
+   * @public
+   */
+  getGroupPoses(): GroupMove[] | null {
+    return this._poses?.current ?? null;
+  }
+
+  /**
+   * Why the poses of {@link setGroupPoses} are held back (the groups drawn as
+   * built meanwhile): "explode", "animation" or "moves"; null while they are
+   * drawn, or when there are none.
+   * @public
+   */
+  groupPosesPausedBy(): GroupPosesPause | null {
+    return this._posesPause;
+  }
+
+  /**
+   * Hear when the poses are held back (the reason) and drawn again (null),
+   * e.g. to grey out a host's joint sliders. Null removes the listener.
+   * @public
+   */
+  setGroupPosesPauseListener(
+    listener: ((reason: GroupPosesPause | null) => void) | null,
+  ): void {
+    this._posesPauseListener = listener;
+  }
+
+  /** Hold the poses back for `reason`: the groups as built, poses kept. */
+  private _pauseGroupPoses(reason: GroupPosesPause): void {
+    if (this._poses?.current == null || this._posesPause !== null) return;
+    this._poses.restore();
+    this._setPosesPause(reason);
+  }
+
+  /**
+   * Draw held-back poses again once nothing else displaces the groups. Also
+   * runs before every frame, as a net for a way out of explode or the
+   * animation that does not say so.
+   */
+  private _resumeGroupPoses(): void {
+    if (this._posesPause === null || this._displacement() !== null) return;
+    this._poses?.apply();
+    this._setPosesPause(null);
+    if (this.lastBbox !== null) this.lastBbox.needsUpdate = true;
+    this.idPicker?.setDirty();
+  }
+
+  private _setPosesPause(reason: GroupPosesPause | null): void {
+    if (reason === this._posesPause) return;
+    this._posesPause = reason;
+    this._posesPauseListener?.(reason);
+  }
+
+  /**
+   * The pairs of leaf parts whose drawn faces cross now but not as built,
+   * among parts posed differently from each other ({@link CollisionIndex}):
+   * parts on one joint, or both unposed, are never a pair, and a pair that
+   * already touches as built (a bearing in its housing) is never reported.
+   * Tints the colliding parts red unless `tint: false`, and takes the tint
+   * off the parts that collided at the last check and no longer do.
+   *
+   * Fast enough to run while a pose slider is dragged on tens of parts and
+   * 10⁵ triangles: boxes first, then triangle tests through a BVH per
+   * geometry. The first check of a model builds the BVHs of the parts it
+   * needs (tens of milliseconds); a part's as-built answer is kept for the
+   * model.
+   *
+   * Known gaps: a pair touching as built is never reported, however far it
+   * moves into itself later; a part wholly inside another without crossing
+   * faces is not found. Held-back poses (explode etc.) count as none: no pairs.
+   * @param options - parts to leave out (`ignore`, e.g. cables), and `tint`.
+   * @returns the colliding pairs, each sorted by path.
+   * @public
+   */
+  checkCollisions(options: CollisionOptions = {}): CollisionPair[] {
+    if (!this._rendered) return [];
+    let pairs: CollisionPair[] = [];
+    if (this._poses?.active === true) {
+      this._collisions ??= this._buildCollisionIndex();
+      const poses = this._poses;
+      pairs = this._collisions.check(
+        (group, target) => poses.deltaOf(group, target),
+        options,
+      );
+    }
+    if (options.tint !== false) {
+      this._tintCollisions(new Set(pairs.flat()));
+    }
+    return pairs;
+  }
+
+  /**
+   * Take the red tint of {@link checkCollisions} off every part.
+   * @public
+   */
+  clearCollisionTint(): void {
+    if (!this._rendered) return;
+    this._tintCollisions(new Set());
+  }
+
+  /** The model's leaf parts that have faces. */
+  private _buildCollisionIndex(): CollisionIndex {
+    const groups = this.rendered.nestedGroup.groups;
+    return new CollisionIndex(
+      Object.entries(groups).flatMap(([path, group]) =>
+        isObjectGroup(group) && group.front !== null
+          ? [{ path, group, mesh: group.front, geometry: group.front.geometry }]
+          : [],
+      ),
+    );
+  }
+
+  /**
+   * Tint exactly the parts at `paths` red. The tint is the part's colour:
+   * hover and selection highlight it and give it back as for any colour, and
+   * the part's own colour returns when the tint comes off.
+   *
+   * TODO: Studio mode swaps the materials; a part tinted there, or tinted
+   * before entering it, is not handled.
+   */
+  private _tintCollisions(paths: Set<string>): void {
+    const groups = this.rendered.nestedGroup.groups;
+    // A material showing its part's colour, not a hover or selection
+    // highlight: only that one takes the tint, or gives it back, now.
+    const showsOwn = (
+      mesh: { material: { color: THREE.Color } } | null,
+      own: THREE.Color | null,
+    ) => mesh !== null && own !== null && mesh.material.color.equals(own);
+    let changed = false;
+    for (const [path, tinted] of this._collisionTint) {
+      if (paths.has(path)) continue;
+      const { group, color, back } = tinted;
+      if (showsOwn(group.front, group.originalColor)) {
+        group.front!.material.color = color!.clone();
+      }
+      if (showsOwn(group.back, group.originalBackColor)) {
+        group.back!.material.color = back!.clone();
+      }
+      group.originalColor = color;
+      group.originalBackColor = back;
+      this._collisionTint.delete(path);
+      changed = true;
+    }
+    for (const path of paths) {
+      const group = groups[path];
+      if (!isObjectGroup(group) || this._collisionTint.has(path)) continue;
+      const { originalColor: color, originalBackColor: back } = group;
+      this._collisionTint.set(path, { group, color, back });
+      const red = new THREE.Color(COLLISION_COLOR);
+      if (showsOwn(group.front, color)) group.front!.material.color = red;
+      if (showsOwn(group.back, back)) group.back!.material.color = red.clone();
+      group.originalColor = red;
+      if (back !== null) group.originalBackColor = red.clone();
+      changed = true;
+    }
+    if (changed) this.update(true, false);
   }
 
   // ---------------------------------------------------------------------------
@@ -4728,6 +4993,8 @@ class Viewer {
     if (!this._rendered) {
       throw new Error("Viewer.render() must be called before addPart()");
     }
+    // The collision index holds the parts and their geometry as they were.
+    this._collisions = null;
 
     const nestedGroup = this.rendered.nestedGroup;
 
@@ -4843,6 +5110,8 @@ class Viewer {
     if (!this._rendered) {
       throw new Error("Viewer.render() must be called before removePart()");
     }
+    // The collision index holds the parts and their geometry as they were.
+    this._collisions = null;
 
     const nestedGroup = this.rendered.nestedGroup;
     const group = nestedGroup.groups[path];
@@ -4938,6 +5207,8 @@ class Viewer {
     if (!this._rendered) {
       throw new Error("Viewer.render() must be called before updatePart()");
     }
+    // The collision index holds the parts and their geometry as they were.
+    this._collisions = null;
 
     const nestedGroup = this.rendered.nestedGroup;
     const group = nestedGroup.groups[path];
@@ -6017,6 +6288,8 @@ class Viewer {
     speed: number = 1,
     multiplier: number = 2.5,
   ): void {
+    // Explode starts from the places as built, as its tracks are relative.
+    this._pauseGroupPoses("explode");
     this.clearAnimation();
 
     const use_origin = this.getAxes0();
@@ -6099,6 +6372,8 @@ class Viewer {
       }
     }
 
+    if (!flag) this._resumeGroupPoses();
+
     // Send explode notification (client expects boolean, not animationMode)
     this.checkChanges({ explode: flag }, notify);
   }
@@ -6138,6 +6413,7 @@ class Viewer {
         this.restoreAnimation();
       }
     }
+    this._resumeGroupPoses();
   }
 
   // ---------------------------------------------------------------------------

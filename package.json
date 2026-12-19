@@ -54,7 +54,8 @@
   "dependencies": {
     "n8ao": "1.10.1",
     "postprocessing": "6.39.6",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "three-mesh-bvh": "0.10.1"
   },
   "devDependencies": {
     "@babel/core": "7.29.0",

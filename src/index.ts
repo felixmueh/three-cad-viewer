@@ -192,3 +192,11 @@ export type {
   MovesOptions,
   MovesStopReason,
 } from "./scene/moves.js";
+
+// Group poses and collisions (Viewer.setGroupPoses, Viewer.checkCollisions)
+export type { GroupPosesPause } from "./scene/poses.js";
+export type {
+  CollisionPair,
+  CollisionOptions,
+  CollisionCheckOptions,
+} from "./scene/collisions.js";
