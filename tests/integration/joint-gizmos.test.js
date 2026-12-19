@@ -312,6 +312,28 @@ describe("joint gizmos", () => {
     expect(calls.filter((c) => c[0] === "start")).toEqual([["start", "idler"]]);
   });
 
+  test("a press on the parts of a joint with dragAs selects and drives that joint instead", async () => {
+    const { viewer, canvas, path } = await setup();
+    const { calls, callbacks } = recorder();
+    viewer.setJointGizmos(
+      [
+        hinge("/elsewhere", { name: "carrier" }),
+        hinge(path, { name: "flip", dragAs: "carrier" }),
+      ],
+      callbacks,
+    );
+    pointer(canvas, "pointerdown", 50, 50);
+    pointer(window, "pointermove", 70, 40);
+    pointer(window, "pointerup", 70, 40);
+    expect(
+      calls.filter((c) => c[0] !== "drag").map((c) => c.slice(0, 2)),
+    ).toEqual([
+      ["select", "carrier"],
+      ["start", "carrier"],
+      ["end", "carrier"],
+    ]);
+  });
+
   test("the deepest joint whose parts hold the pressed part is driven", async () => {
     const { viewer, canvas, path } = await setup();
     const group = path.slice(0, path.lastIndexOf("/"));

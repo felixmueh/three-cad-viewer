@@ -64,6 +64,12 @@ export interface JointGizmo {
    * drives this joint alone.
    */
   dragWith?: string;
+  /**
+   * An ancestor joint that a press on this joint's parts drives and selects
+   * instead of this one (e.g. a motor's flip, dragged as the slides that
+   * carry it). This joint is then moved by its handle, from the host.
+   */
+  dragAs?: string;
 }
 
 /** What the viewer tells the host. */
@@ -839,7 +845,13 @@ export class JointGizmoController {
     ) {
       return;
     }
-    const target = this.jointAt(event.clientX, event.clientY);
+    const found = this.jointAt(event.clientX, event.clientY);
+    const proxy =
+      found?.gizmo.dragAs === undefined
+        ? null
+        : this.gizmoNamed(found.gizmo.dragAs);
+    const target =
+      found === null || proxy === null ? found : { ...found, gizmo: proxy };
     if (target === null) {
       // Not ours: the camera controls take it. A click (no drag) here
       // deselects, so watch it without taking it.
