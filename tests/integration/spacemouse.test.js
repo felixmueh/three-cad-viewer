@@ -231,6 +231,27 @@ describe("writes", () => {
     expect(update).toHaveBeenCalledTimes(1);
   });
 
+  // Answered at once, a slow frame would let the driver run several cycles
+  // while it waits, and the frames would show uneven steps of motion.
+  test("a commit is answered once its frame is drawn", async () => {
+    const { viewer, socket } = await connect();
+    const drawn = [];
+    vi.spyOn(viewer, "update").mockImplementation(() =>
+      drawn.push(socket.sent.length),
+    );
+    expect(write(socket, "transaction", 0)).toBeUndefined();
+    expect(write(socket, "transaction", 0)).toBeUndefined();
+    const answersBefore = socket.sent.length;
+    await frame();
+    expect(drawn).toEqual([answersBefore]);
+    const answers = socket.sent.slice(answersBefore);
+    expect(answers.map((m) => m[0])).toEqual([CALLRESULT, CALLRESULT]);
+    expect(answers.map((m) => m[1])).toEqual([
+      `driver.${callCount - 1}`,
+      `driver.${callCount}`,
+    ]);
+  });
+
   test("view.extents zooms the orthographic camera", async () => {
     const { viewer, socket } = await connect();
     const cam = viewer.rendered.camera.getCamera();

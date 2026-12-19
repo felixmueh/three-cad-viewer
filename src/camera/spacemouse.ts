@@ -9,6 +9,8 @@
  * `pivot.position`, ...), computes the new camera, writes it back
  * (`self:update`) and commits it by setting `transaction` to 0. The client only
  * answers those calls from its camera and renders once per committed update.
+ * It answers the commit once that frame is drawn, as 3Dconnexion's own clients
+ * do by rendering inside the commit, so the driver runs one cycle per frame.
  *
  * The view as the driver sees it:
  * - `view.affine`: the camera-to-world matrix, 16 numbers in column-major
@@ -130,6 +132,8 @@ class SpaceMouse {
   /** The pivot of the current gesture, chosen at its first read. */
   private _pivot: THREE.Vector3 | null = null;
   private _frame: number | null = null;
+  /** The driver's commits (call ids) the pending frame answers once drawn. */
+  private _commits: string[] = [];
   /** The controls a gesture is moving, see {@link _setMotion}. */
   private _motionControls: Controls | null = null;
   private _retryMs = RETRY_MIN_MS;
@@ -184,6 +188,7 @@ class SpaceMouse {
     this._socket = null;
     this._controller = null;
     this._calls.clear();
+    this._commits = [];
     this._pivot = null;
     // A driver that goes away mid-gesture never ends it.
     this._setMotion(false);
@@ -291,6 +296,15 @@ class SpaceMouse {
         result = this._read(property);
       } else if (method === "self:update") {
         this._update(property, value);
+        // A commit is answered once its frame is drawn. Answered at once, the
+        // driver's next cycles would run while the frame waits, and a slow
+        // frame (a large assembly) would show one, two or three cycles of
+        // motion each: the view stutters. Waiting makes the driver integrate
+        // the time between frames, as a mouse drag does.
+        if (property === "transaction" && value === 0 && this._frame !== null) {
+          this._commits.push(id);
+          return;
+        }
       } else {
         throw new Error(`${method} unknown method`);
       }
@@ -479,12 +493,21 @@ class SpaceMouse {
     this._motionControls = view.controls;
   }
 
-  /** Render once per frame, however many updates the driver commits. */
+  /**
+   * Render once per frame, however many updates the driver commits, and answer
+   * the commits after it (also when the render throws, or the driver hangs).
+   */
   private _requestRender(): void {
     if (this._frame !== null) return;
     this._frame = requestAnimationFrame(() => {
       this._frame = null;
-      this._host.render();
+      const commits = this._commits;
+      this._commits = [];
+      try {
+        this._host.render();
+      } finally {
+        for (const id of commits) this._send([CALLRESULT, id, null]);
+      }
     });
   }
 }
