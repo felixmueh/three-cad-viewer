@@ -224,11 +224,18 @@ class ObjectGroup extends THREE.Group {
       disposeGeometry(this.shapeGeometry);
       this.shapeGeometry = null;
     }
+    // Clipping groups are out of the scene while clipping is off (Clipping.cull),
+    // so not among the children.
+    const detached = [...this.clipping.values()].filter(
+      (g) => g.parent !== this,
+    );
+    this.clipping.clear();
     // Dispose all children (includes front, back, edges, vertices, clipping groups)
     if (this.children) {
       deepDispose(this.children);
       this.clear();
     }
+    deepDispose(detached);
     if (this._zebra) {
       this._zebra.dispose();
       this._zebra = null;

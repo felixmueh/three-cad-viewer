@@ -367,12 +367,10 @@ class Clipping extends THREE.Group {
   private _hatchUniforms: HatchUniforms = createHatchUniforms(1);
   private _hatchCenter = new THREE.Vector3();
   /**
-   * Whether {@link cull} last ran with clipping active. Lets the inactive path
-   * gate stencils/caps off exactly once, then early-return on later still frames.
-   * Starts `true` so the first inactive call performs the initial gate-off (the
-   * meshes default to `visible:true`).
+   * Whether the stencil groups hang under their solids and the cap quads under
+   * the root group, see {@link cull}. Fresh ones do.
    */
-  private _cullActive = true;
+  private _inScene = true;
   /** Reused buffer for the budget threshold sort (no per-frame alloc). */
   private _radiiScratch: number[] = [];
 
@@ -576,7 +574,12 @@ class Clipping extends THREE.Group {
           // its up-to-3 per-plane stencil groups + cap quads).
           let unit = unitsBySolid.get(group);
           if (unit === undefined) {
-            unit = { solid: group, stencilGroups: [], capMeshes: [], radiusPx: 0 };
+            unit = {
+              solid: group,
+              stencilGroups: [],
+              capMeshes: [],
+              radiusPx: 0,
+            };
             unitsBySolid.set(group, unit);
           }
           unit.stencilGroups.push(clippingGroup);
@@ -588,6 +591,31 @@ class Clipping extends THREE.Group {
 
     this._capUnits = [...unitsBySolid.values()];
     this.nestedGroup.rootGroup!.add(this._planeMeshGroup);
+    this._inScene = true;
+  }
+
+  /**
+   * Hang the stencil groups and cap quads in the scene, or take them out. Out of
+   * the scene, three neither renders nor walks them: hidden, they still cost
+   * every frame's `updateMatrixWorld` (the cap quads compute their place from
+   * their plane in it), three per solid and plane, 10 000 objects on a
+   * 900-part assembly.
+   * @param flag - whether they belong in the scene.
+   */
+  private _setInScene(flag: boolean): void {
+    if (flag === this._inScene) return;
+    this._inScene = flag;
+    for (const unit of this._capUnits) {
+      for (const group of unit.stencilGroups) {
+        if (flag) unit.solid.add(group);
+        else unit.solid.remove(group);
+      }
+    }
+    const root = this.nestedGroup.rootGroup;
+    if (this._planeMeshGroup && root) {
+      if (flag) root.add(this._planeMeshGroup);
+      else root.remove(this._planeMeshGroup);
+    }
   }
 
   /**
@@ -621,13 +649,9 @@ class Clipping extends THREE.Group {
     this.size = size;
     this.distance = size / 2;
 
-    // Rebuild stencils with current state
+    // Rebuild stencils with current state; the next cull takes them out of the
+    // scene again while clipping is off.
     this._createStencils(center, size, this.theme);
-
-    // Fresh stencil/cap meshes default to visible:true; force the next cull to
-    // re-gate them (else an inactive-clip cull would early-return and leave the
-    // new meshes rendering).
-    this._cullActive = true;
 
     // Reapply object color caps if enabled
     if (this.objectColorCaps) {
@@ -765,18 +789,11 @@ class Clipping extends THREE.Group {
   ): void {
     if (this._capUnits.length === 0) return;
 
-    if (!clipActive) {
-      // Clip off: gate every unit off once (master leaves the stencils rendering
-      // every frame as scene-graph children — pure waste), then skip still frames.
-      if (!this._cullActive) return;
-      for (const unit of this._capUnits) {
-        for (const g of unit.stencilGroups) g.visible = false;
-        for (const c of unit.capMeshes) c.visible = false;
-      }
-      this._cullActive = false;
-      return;
-    }
-    this._cullActive = true;
+    // Clip off: the stencils and caps leave the scene (master leaves them
+    // rendering every frame as scene-graph children, pure waste); clip on, they
+    // come back, and the loop below gates each unit.
+    this._setInScene(clipActive);
+    if (!clipActive) return;
 
     // Keep the hatch spacing constant on screen (planes pass near the model center).
     this._hatchUniforms.uHatchSpacing.value =
@@ -926,6 +943,9 @@ class Clipping extends THREE.Group {
    * Note: We don't null out arrays/references as GC handles cleanup when the Clipping object is collected.
    */
   dispose(): void {
+    // Out of the scene, the cap quads are not disposed with it (the stencil
+    // groups are, by their solids).
+    if (!this._inScene) deepDispose(this._planeMeshGroup);
     this.onNormalChange = null;
     this.center = null;
     this.planeHelpers = null;

@@ -11,6 +11,8 @@ import {
   getPlaneNormal,
 } from "../helpers/clipping-setup.js";
 import { CAP_CULL_MIN_PX, CAP_CULL_BUDGET } from "../../src/scene/clipping.js";
+import { setupViewer, cleanup } from "../helpers/setup.js";
+import { loadExample } from "../helpers/snapshot.js";
 
 /**
  * Build an orthographic camera looking down -Z at the origin whose frustum is
@@ -693,15 +695,51 @@ describe("Clipping - Screen-size cull (crash guard)", () => {
     }
   });
 
-  test("gates all stencils and caps off when clip is inactive", () => {
+  /** Whether a unit's stencil groups and cap quads hang in the scene. */
+  function unitInScene(unit, rootGroup) {
+    return (
+      unit.stencilGroups.every((g) => g.parent === unit.solid) &&
+      unit.capMeshes.every((c) => c.parent?.parent === rootGroup)
+    );
+  }
+
+  // Hidden, they would still cost every frame's matrix update and scene walk.
+  test("takes all stencils and caps out of the scene when clip is inactive", () => {
     testContext = setupClipping({ numSolids: 2 });
     const { clipping, nestedGroup } = testContext;
     nestedGroup.rootGroup.updateMatrixWorld(true);
+    const objects = () => {
+      let n = 0;
+      nestedGroup.rootGroup.traverse(() => n++);
+      return n;
+    };
+    const before = objects();
 
     clipping.cull(makeOrthoCamera(100), 800, 800, false);
 
-    for (const unit of clipping._capUnits) expect(unitOn(unit)).toBe(false);
-    for (const cap of getPlaneMeshes(nestedGroup)) expect(cap.visible).toBe(false);
+    for (const unit of clipping._capUnits) {
+      expect(unitInScene(unit, nestedGroup.rootGroup)).toBe(false);
+    }
+    expect(getPlaneMeshes(nestedGroup)).toHaveLength(0);
+    // 2 solids × 3 planes × (group + 2 stencils) + PlaneMeshes + 6 caps.
+    expect(objects()).toBe(before - 18 - 7);
+  });
+
+  test("disposing the solids and the clipping disposes the stencils and caps out of the scene", () => {
+    testContext = setupClipping({ numSolids: 1 });
+    const { clipping, nestedGroup } = testContext;
+    clipping.cull(makeOrthoCamera(100), 800, 800, false);
+    const unit = clipping._capUnits[0];
+    const disposed = [];
+    for (const mesh of [
+      ...unit.stencilGroups.flatMap((g) => g.children),
+      ...unit.capMeshes,
+    ]) {
+      mesh.material.addEventListener("dispose", () => disposed.push(mesh));
+    }
+    unit.solid.dispose();
+    clipping.dispose();
+    expect(disposed).toHaveLength(9);
   });
 
   test("shows on-screen solids when clip is active", () => {
@@ -750,18 +788,24 @@ describe("Clipping - Screen-size cull (crash guard)", () => {
     }
   });
 
-  test("restores visibility after re-activating clip", () => {
+  test("puts them back after re-activating clip", () => {
     testContext = setupClipping({ numSolids: 2 });
     const { clipping, nestedGroup } = testContext;
     for (let i = 0; i < 3; i++) clipping.setConstant(i, 0); // planes cut the boxes
     nestedGroup.rootGroup.updateMatrixWorld(true);
     const cam = makeOrthoCamera(100);
 
-    clipping.cull(cam, 800, 800, false); // gated off
-    for (const unit of clipping._capUnits) expect(unitOn(unit)).toBe(false);
+    clipping.cull(cam, 800, 800, true);
+    clipping.cull(cam, 800, 800, false); // out of the scene
+    for (const unit of clipping._capUnits) {
+      expect(unitInScene(unit, nestedGroup.rootGroup)).toBe(false);
+    }
 
     clipping.cull(cam, 800, 800, true); // back on
-    for (const unit of clipping._capUnits) expect(unitOn(unit)).toBe(true);
+    for (const unit of clipping._capUnits) {
+      expect(unitInScene(unit, nestedGroup.rootGroup)).toBe(true);
+      expect(unitOn(unit)).toBe(true);
+    }
   });
 
   test("hard budget caps the number of capped solids (largest-first)", () => {
@@ -780,5 +824,45 @@ describe("Clipping - Screen-size cull (crash guard)", () => {
     clipping.cull(makeOrthoCamera(100), 800, 800, true);
 
     expect(units.filter(unitOn).length).toBe(CAP_CULL_BUDGET);
+  });
+});
+
+describe("Clipping - in a viewer, clip tab off and on", () => {
+  let testContext = null;
+
+  afterEach(() => {
+    if (testContext) {
+      cleanup(testContext);
+      testContext = null;
+    }
+  });
+
+  // The stencils and caps leave the scene while clipping is off and must come
+  // back, under their solids and cutting, when it is on again.
+  test("caps cut again after clipping was off", async () => {
+    testContext = setupViewer();
+    const { viewer, renderOptions, viewerOptions } = testContext;
+    viewer.render(await loadExample("boxes"), renderOptions, viewerOptions);
+    const clipping = viewer.rendered.clipping;
+    const units = clipping._capUnits;
+    expect(units.length).toBeGreaterThan(0);
+    const inScene = () =>
+      units.every((u) => u.stencilGroups.every((g) => g.parent === u.solid));
+
+    viewer.setLocalClipping(false);
+    expect(units.some((u) => u.stencilGroups.some((g) => g.parent))).toBe(
+      false,
+    );
+
+    viewer.setLocalClipping(true);
+    for (let i = 0; i < 3; i++) viewer.setClipSlider(i, 0);
+    viewer.update(true);
+    expect(inScene()).toBe(true);
+    expect(units.some(unitOn)).toBe(true);
+
+    viewer.setLocalClipping(false);
+    viewer.setLocalClipping(true);
+    expect(inScene()).toBe(true);
+    expect(units.some(unitOn)).toBe(true);
   });
 });
