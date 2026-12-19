@@ -466,6 +466,10 @@ class Viewer {
   private _stencilCSize: number;
   private _treeNeedsRebuild: boolean;
   private _pendingDisposal: THREE.Object3D[];
+  // The previous model's scene, clipping and group, which clear() disposes
+  // only after the next paint (`_disposeAfterPaint`).
+  private _disposeLater: Parameters<typeof deepDispose>[0][] = [];
+  private _disposeTimer: ReturnType<typeof setTimeout> | null = null;
   shapes: Shapes | null;
   gridSize!: number;
 
@@ -1512,6 +1516,7 @@ class Viewer {
     this._splitDivider = null;
     this._split = null;
     this.clear();
+    this._flushDisposeLater();
 
     this._capOutline?.dispose();
     this._capOutline = null;
@@ -1557,6 +1562,28 @@ class Viewer {
     this._pendingDisposal = [];
 
     this.keymap = null;
+  }
+
+  /**
+   * Dispose `trees` once the next model has been painted: a host clears and
+   * renders in one task (ocp-viewer-core's showViewer), so a timeout runs
+   * after the new model's first paint, which takes the old materials'
+   * programs over; disposing the old ones then deletes none. A clear with
+   * no model after it disposes them just as soon.
+   */
+  private _disposeAfterPaint(...trees: Parameters<typeof deepDispose>[0][]): void {
+    this._disposeLater.push(...trees);
+    if (this._disposeTimer === null) {
+      this._disposeTimer = setTimeout(() => this._flushDisposeLater(), 0);
+    }
+  }
+
+  private _flushDisposeLater(): void {
+    if (this._disposeTimer !== null) clearTimeout(this._disposeTimer);
+    this._disposeTimer = null;
+    const trees = this._disposeLater;
+    this._disposeLater = [];
+    for (const tree of trees) deepDispose(tree);
   }
 
   /**
@@ -1634,12 +1661,12 @@ class Viewer {
         }
       }
 
-      // dispose all rendered state objects
-      deepDispose(this._rendered.scene);
-
-      // Studio lights were children of the scene and have been disposed by
-      deepDispose(this._rendered.gridHelper);
-      deepDispose(this._rendered.clipping);
+      // dispose all rendered state objects. The model's scene and its
+      // clipping caps after the next paint (`_disposeAfterPaint`): their
+      // materials are the last users of their shader programs, which three.js
+      // deletes with them, and the next model would compile the same programs
+      // again (on a 900-part assembly about a third of a version step).
+      this._disposeAfterPaint(this._rendered.scene, this._rendered.clipping, this._rendered.gridHelper);
       deepDispose(this._rendered.camera);
       deepDispose(this._rendered.controls);
       deepDispose(this._rendered.treeview);
@@ -1647,7 +1674,8 @@ class Viewer {
       // axes), not part of the main scene above, so it needs its own dispose —
       // without it every clear()/render() cycle left 8 geometries and 3 programs
       // behind on the GL (measured 2026-09-17, working-docs/leak-harness.html).
-      this._rendered.orientationMarker.dispose();
+      // After the next paint, like the scene, so its programs carry over.
+      this._disposeAfterPaint(this._rendered.orientationMarker);
       this._rendered.pivotMarker.dispose();
       this._dragActive = false;
       this._pivotMarkerDrawn = false;
@@ -1681,7 +1709,7 @@ class Viewer {
     }
 
     if (this.compactNestedGroup != null) {
-      deepDispose(this.compactNestedGroup);
+      this._disposeAfterPaint(this.compactNestedGroup);
       this.compactNestedGroup = null;
     }
 
