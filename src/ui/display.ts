@@ -3463,7 +3463,10 @@ class Display {
     // and select keys)
     if (!isShortcutKey(e)) return;
 
-    const action = KeyMapper.getActionForKey(e.key);
+    // `?` opens the help as well as its mapped key, as in most apps, unless the
+    // keymap gives `?` to an action of its own.
+    const action =
+      KeyMapper.getActionForKey(e.key) ?? (e.key === "?" ? "help" : undefined);
     if (action) {
       const result = this._dispatchAction(action);
       if (result !== "propagate") {
