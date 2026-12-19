@@ -5903,7 +5903,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for box (com
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "clipping-0",
@@ -33739,7 +33739,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for box (exp
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "clipping-0",
@@ -56439,7 +56439,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for box1 (co
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "clipping-0",
@@ -62471,7 +62471,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for box1 (ex
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "clipping-0",
@@ -68477,7 +68477,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for edges (c
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "|Group|box",
@@ -77922,7 +77922,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for edges (c
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "clipping-0",
@@ -110028,7 +110028,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for edges (e
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "|Group|box",
@@ -119473,7 +119473,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for edges (e
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "clipping-0",
@@ -155613,7 +155613,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for faces (c
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "|Group|box",
@@ -165058,7 +165058,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for faces (c
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "clipping-0",
@@ -201198,7 +201198,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for faces (e
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "|Group|box",
@@ -210643,7 +210643,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for faces (e
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "clipping-0",
@@ -242293,7 +242293,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for objs1d (
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "|Group|circ1",
@@ -242514,7 +242514,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for objs1d (
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "|Group|circ2",
@@ -242735,7 +242735,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for objs1d (
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "PlaneMeshes",
@@ -246947,7 +246947,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for objs1d (
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "|Group|circ1",
@@ -247168,7 +247168,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for objs1d (
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "|Group|circ2",
@@ -247389,7 +247389,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for objs1d (
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "PlaneMeshes",
@@ -252129,7 +252129,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for single-e
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "PlaneMeshes",
@@ -257829,7 +257829,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for single-e
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "PlaneMeshes",
@@ -302123,7 +302123,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for single-f
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "PlaneMeshes",
@@ -346417,7 +346417,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for single-f
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "PlaneMeshes",
@@ -371165,7 +371165,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for vertices
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "clipping-0",
@@ -412313,7 +412313,7 @@ exports[`Complete Rendering Snapshots > complete rendering snapshot for vertices
         "z": 1,
       },
       "type": "Points",
-      "visible": true,
+      "visible": false,
     },
     {
       "name": "clipping-0",

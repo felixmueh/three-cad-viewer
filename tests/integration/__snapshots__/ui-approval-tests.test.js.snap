@@ -73,7 +73,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Camera Control B
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -403,7 +403,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Camera Control B
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -733,7 +733,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Camera Control B
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -1063,7 +1063,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Camera Control B
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -1393,7 +1393,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Camera Control B
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -1723,7 +1723,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Camera Control B
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -2053,7 +2053,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Camera Control B
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -2388,7 +2388,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Camera Control B
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -2718,7 +2718,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Camera Control B
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -3048,7 +3048,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Camera Control B
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -3383,7 +3383,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -3713,7 +3713,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -4043,7 +4043,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -4458,7 +4458,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -4536,7 +4536,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -4608,7 +4608,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -4686,7 +4686,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -4758,7 +4758,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -5352,7 +5352,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -5430,7 +5430,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -5502,7 +5502,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -5580,7 +5580,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -5652,7 +5652,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -6246,7 +6246,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -6324,7 +6324,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -6396,7 +6396,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -6474,7 +6474,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -6546,7 +6546,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -7140,7 +7140,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -7218,7 +7218,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -7290,7 +7290,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -7368,7 +7368,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -7440,7 +7440,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -8034,7 +8034,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -8112,7 +8112,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -8184,7 +8184,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -8262,7 +8262,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -8334,7 +8334,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -8852,7 +8852,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Complex UI Workf
         "materialVisible": true,
         "name": "Workplane(Solid)",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -9186,7 +9186,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display Control 
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -9516,7 +9516,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display Control 
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -9846,7 +9846,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display Control 
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -10181,7 +10181,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display Control 
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -10511,7 +10511,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display Control 
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -10846,7 +10846,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display Control 
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -11176,7 +11176,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display Control 
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -11506,7 +11506,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display Control 
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -11841,7 +11841,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display-Viewer I
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -12171,7 +12171,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display-Viewer I
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -12507,7 +12507,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display-Viewer I
             "materialVisible": true,
             "name": "Workplane(Solid)",
             "type": "Points",
-            "visible": true,
+            "visible": false,
           },
           {
             "materialVisible": true,
@@ -12841,7 +12841,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display-Viewer I
             "materialVisible": true,
             "name": "Workplane(Solid)",
             "type": "Points",
-            "visible": true,
+            "visible": false,
           },
           {
             "materialVisible": true,
@@ -13175,7 +13175,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display-Viewer I
             "materialVisible": true,
             "name": "Workplane(Solid)",
             "type": "Points",
-            "visible": true,
+            "visible": false,
           },
           {
             "materialVisible": true,
@@ -13509,7 +13509,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Display-Viewer I
             "materialVisible": true,
             "name": "Workplane(Solid)",
             "type": "Points",
-            "visible": true,
+            "visible": false,
           },
           {
             "materialVisible": true,
@@ -13847,7 +13847,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Control
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -14177,7 +14177,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Control
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -14507,7 +14507,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Control
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -14842,7 +14842,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Control
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -15172,7 +15172,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Control
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -15502,7 +15502,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Control
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -15837,7 +15837,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Propert
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -16167,7 +16167,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Propert
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -16502,7 +16502,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Propert
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -16832,7 +16832,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Propert
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -17167,7 +17167,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Propert
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -17497,7 +17497,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Propert
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -17832,7 +17832,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Propert
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -18162,7 +18162,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Material Propert
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -18577,7 +18577,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Rendering Mode B
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -18655,7 +18655,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Rendering Mode B
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -18727,7 +18727,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Rendering Mode B
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -18805,7 +18805,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Rendering Mode B
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -18877,7 +18877,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Rendering Mode B
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -19471,7 +19471,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Rendering Mode B
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -19549,7 +19549,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Rendering Mode B
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -19621,7 +19621,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Rendering Mode B
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -19699,7 +19699,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Rendering Mode B
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -19771,7 +19771,7 @@ exports[`UI-Level Approval Tests - Display/Viewer Integration > Rendering Mode B
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,

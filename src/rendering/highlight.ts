@@ -309,6 +309,12 @@ function replaceOrThrow(
  * registered → `setHover` / `setSelected` / `selectSolid` / `clear` to drive
  * highlight → `dispose`.
  */
+/** A shape's corner marker Points and how many of its corners carry a flag. */
+interface CornerMarker {
+  points: THREE.Object3D;
+  flagged: number;
+}
+
 export class HighlightController {
   /** The registry whose ids index the state texture. */
   readonly registry: ComponentRegistry;
@@ -335,6 +341,12 @@ export class HighlightController {
   private agentIds: number[];
 
   /**
+   * The corner marker of each corner id, see {@link trackCornerMarkers}: the
+   * Points object that draws it and how many of its corners carry a flag.
+   */
+  private cornerMarkers: Map<number, CornerMarker>;
+
+  /**
    * @param registry - the compact group's component registry; sizes the texture
    *   and resolves `solidPath` for {@link selectSolid}.
    */
@@ -343,6 +355,7 @@ export class HighlightController {
     this.hoverIds = [];
     this.hoverKey = "";
     this.agentIds = [];
+    this.cornerMarkers = new Map();
 
     const texelCount = Math.max(1, registry.maxId + 1);
     const { texture, data, capacity } = this._allocate(texelCount);
@@ -412,7 +425,39 @@ export class HighlightController {
     if (next !== prev) {
       this.data[id] = next;
       this.texture.needsUpdate = true;
+      const marker = this.cornerMarkers.get(id);
+      if (marker !== undefined && (prev === 0) !== (next === 0)) {
+        marker.flagged += next === 0 ? -1 : 1;
+        marker.points.visible = marker.flagged > 0;
+      }
     }
+  }
+
+  /**
+   * Draw a corner marker only while one of its corners carries a flag. A solid's
+   * marker Points draws nothing for unflagged corners (the shader culls them),
+   * yet costs a draw call every frame: a third of all draws on a large assembly.
+   * Hidden (`visible = false`), three skips it before any per-object work.
+   * @param points - the marker Points of one shape.
+   * @param ids - the component ids of its corners.
+   */
+  trackCornerMarkers(points: THREE.Object3D, ids: ArrayLike<number>): void {
+    const marker: CornerMarker = { points, flagged: 0 };
+    for (let i = 0; i < ids.length; i++) {
+      this.cornerMarkers.set(ids[i], marker);
+      if (this.data[ids[i]]) marker.flagged++;
+    }
+    points.visible = marker.flagged > 0;
+  }
+
+  /** Count every marker's flagged corners again, after a bulk change of the flags. */
+  private _recountCornerMarkers(): void {
+    const markers = new Set(this.cornerMarkers.values());
+    for (const marker of markers) marker.flagged = 0;
+    for (const [id, marker] of this.cornerMarkers) {
+      if (this.data[id]) marker.flagged++;
+    }
+    for (const marker of markers) marker.points.visible = marker.flagged > 0;
   }
 
   /**
@@ -423,7 +468,8 @@ export class HighlightController {
    */
   private _applyHover(key: string, ids: number[]): void {
     if (key === this.hoverKey) return;
-    for (const id of this.hoverIds) this._setBit(id, HighlightFlag.HOVER, false);
+    for (const id of this.hoverIds)
+      this._setBit(id, HighlightFlag.HOVER, false);
     this.hoverIds = ids;
     this.hoverKey = key;
     for (const id of ids) this._setBit(id, HighlightFlag.HOVER, true);
@@ -462,7 +508,8 @@ export class HighlightController {
     }
     const ids: number[] = [];
     for (const info of this.registry.entries()) {
-      if (info.solidPath === solidPath && info.topo === "face") ids.push(info.id);
+      if (info.solidPath === solidPath && info.topo === "face")
+        ids.push(info.id);
     }
     this._applyHover(`s${solidPath}`, ids);
   }
@@ -557,6 +604,7 @@ export class HighlightController {
     this.hoverIds = [];
     this.hoverKey = "";
     this.texture.needsUpdate = true;
+    this._recountCornerMarkers();
   }
 
   /** Clear all highlight state (hover, selection, agent marks) for every component. */
@@ -566,6 +614,7 @@ export class HighlightController {
     this.hoverKey = "";
     this.agentIds = [];
     this.texture.needsUpdate = true;
+    this._recountCornerMarkers();
   }
 
   /**
@@ -743,6 +792,7 @@ export class HighlightController {
 
   /** Dispose the state texture and release tracking. */
   dispose(): void {
+    this.cornerMarkers.clear();
     gpuTracker.untrack("texture", this.texture);
     this.texture.dispose();
   }

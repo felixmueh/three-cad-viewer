@@ -1110,6 +1110,7 @@ class NestedGroup {
     highlightPoints.name = name;
     highlightPoints.renderOrder = 1000; // after faces/edges
     group.add(highlightPoints); // visual layer 0 only (default)
+    this.highlight?.trackCornerMarkers(highlightPoints, componentId);
   }
 
   /**

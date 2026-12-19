@@ -114,3 +114,32 @@ describe("agent marks", () => {
     );
   });
 });
+
+describe("corner markers", () => {
+  // The per-shape marker Points draw only flagged corners; unflagged they are
+  // hidden, so they cost no draw call, and shown again by a flag.
+  test("are hidden until a corner is marked, and drawn while it is", async () => {
+    const viewer = await setup();
+    const groups = viewer.rendered.nestedGroup.groups;
+    const markers = (path) =>
+      groups[path].children.filter(
+        (c) =>
+          c.isPoints && c.layers.isEnabled(0) && c !== groups[path].vertices,
+      );
+    const { entries } = scene(viewer);
+    const corner = entries.find((e) => e.topo === "vertex" && e.solidPath);
+    const owner = corner.solidPath;
+    expect(markers(owner).length).toBe(1);
+    const allMarkers = Object.keys(groups).flatMap((p) =>
+      groups[p].children ? markers(p) : [],
+    );
+    expect(allMarkers.every((m) => !m.visible)).toBe(true);
+
+    viewer.setAgentHighlight([corner.path]);
+    expect(markers(owner)[0].visible).toBe(true);
+    // Picking keeps its own corner cloud, untouched.
+    expect(groups[owner].pickVertices.visible).toBe(true);
+    viewer.setAgentHighlight([]);
+    expect(markers(owner)[0].visible).toBe(false);
+  });
+});

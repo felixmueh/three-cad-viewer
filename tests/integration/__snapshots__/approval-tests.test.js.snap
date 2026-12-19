@@ -73,7 +73,7 @@ exports[`Approval Tests - User Interaction Workflows > Camera Interaction Workfl
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -403,7 +403,7 @@ exports[`Approval Tests - User Interaction Workflows > Camera Interaction Workfl
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -733,7 +733,7 @@ exports[`Approval Tests - User Interaction Workflows > Camera Interaction Workfl
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -1063,7 +1063,7 @@ exports[`Approval Tests - User Interaction Workflows > Camera Interaction Workfl
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -1398,7 +1398,7 @@ exports[`Approval Tests - User Interaction Workflows > Camera Interaction Workfl
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -1728,7 +1728,7 @@ exports[`Approval Tests - User Interaction Workflows > Camera Interaction Workfl
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -2058,7 +2058,7 @@ exports[`Approval Tests - User Interaction Workflows > Camera Interaction Workfl
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -2388,7 +2388,7 @@ exports[`Approval Tests - User Interaction Workflows > Camera Interaction Workfl
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -2723,7 +2723,7 @@ exports[`Approval Tests - User Interaction Workflows > Camera Interaction Workfl
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -3053,7 +3053,7 @@ exports[`Approval Tests - User Interaction Workflows > Camera Interaction Workfl
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -3383,7 +3383,7 @@ exports[`Approval Tests - User Interaction Workflows > Camera Interaction Workfl
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -3798,7 +3798,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -3876,7 +3876,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -3948,7 +3948,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -4026,7 +4026,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -4098,7 +4098,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -4692,7 +4692,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -4770,7 +4770,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -4842,7 +4842,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -4920,7 +4920,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -4992,7 +4992,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -5586,7 +5586,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -5664,7 +5664,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -5736,7 +5736,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -5814,7 +5814,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -5886,7 +5886,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -6480,7 +6480,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -6558,7 +6558,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -6630,7 +6630,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -6708,7 +6708,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -6780,7 +6780,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -7374,7 +7374,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -7452,7 +7452,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -7524,7 +7524,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -7602,7 +7602,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -7674,7 +7674,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -8193,7 +8193,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -8523,7 +8523,7 @@ exports[`Approval Tests - User Interaction Workflows > Complex Multi-Step Workfl
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -8858,7 +8858,7 @@ exports[`Approval Tests - User Interaction Workflows > Display Control Workflows
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -9188,7 +9188,7 @@ exports[`Approval Tests - User Interaction Workflows > Display Control Workflows
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -9518,7 +9518,7 @@ exports[`Approval Tests - User Interaction Workflows > Display Control Workflows
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -9853,7 +9853,7 @@ exports[`Approval Tests - User Interaction Workflows > Display Control Workflows
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -10183,7 +10183,7 @@ exports[`Approval Tests - User Interaction Workflows > Display Control Workflows
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -10513,7 +10513,7 @@ exports[`Approval Tests - User Interaction Workflows > Display Control Workflows
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -10843,7 +10843,7 @@ exports[`Approval Tests - User Interaction Workflows > Display Control Workflows
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -11173,7 +11173,7 @@ exports[`Approval Tests - User Interaction Workflows > Display Control Workflows
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -11507,7 +11507,7 @@ exports[`Approval Tests - User Interaction Workflows > Display Control Workflows
         "materialVisible": true,
         "name": "Workplane(Solid)",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -11841,7 +11841,7 @@ exports[`Approval Tests - User Interaction Workflows > Lighting Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -12171,7 +12171,7 @@ exports[`Approval Tests - User Interaction Workflows > Lighting Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -12501,7 +12501,7 @@ exports[`Approval Tests - User Interaction Workflows > Lighting Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -12836,7 +12836,7 @@ exports[`Approval Tests - User Interaction Workflows > Lighting Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -13166,7 +13166,7 @@ exports[`Approval Tests - User Interaction Workflows > Lighting Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -13496,7 +13496,7 @@ exports[`Approval Tests - User Interaction Workflows > Lighting Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -13830,7 +13830,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "Workplane(Solid)",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -14243,7 +14243,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "box",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -14321,7 +14321,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "cone",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -14393,7 +14393,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "cylinder",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -14471,7 +14471,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "sphere",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -14543,7 +14543,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "torus",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -15140,7 +15140,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "box",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -15218,7 +15218,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "cone",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -15290,7 +15290,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "cylinder",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -15368,7 +15368,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "sphere",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -15440,7 +15440,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "torus",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -15953,7 +15953,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "edges",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": undefined,
@@ -15989,7 +15989,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "box",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -16340,7 +16340,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "box",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -16685,7 +16685,7 @@ exports[`Approval Tests - User Interaction Workflows > Loading & Rendering Workf
         "materialVisible": true,
         "name": "box",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
@@ -17019,7 +17019,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -17349,7 +17349,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -17679,7 +17679,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -18009,7 +18009,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -18339,7 +18339,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -18674,7 +18674,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -19004,7 +19004,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -19334,7 +19334,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -19664,7 +19664,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -19994,7 +19994,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -20329,7 +20329,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -20659,7 +20659,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -20994,7 +20994,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -21324,7 +21324,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -21654,7 +21654,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -22069,7 +22069,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -22147,7 +22147,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -22219,7 +22219,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -22297,7 +22297,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -22369,7 +22369,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -22963,7 +22963,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -23041,7 +23041,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -23113,7 +23113,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -23191,7 +23191,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -23263,7 +23263,7 @@ exports[`Approval Tests - User Interaction Workflows > Material Adjustment Workf
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -23862,7 +23862,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": false,
@@ -23940,7 +23940,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -24012,7 +24012,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -24090,7 +24090,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -24162,7 +24162,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -24756,7 +24756,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": false,
@@ -24834,7 +24834,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": false,
@@ -24906,7 +24906,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -24984,7 +24984,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -25056,7 +25056,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -25650,7 +25650,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "box",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -25728,7 +25728,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "cone",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -25800,7 +25800,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "cylinder",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -25878,7 +25878,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "sphere",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -25950,7 +25950,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "torus",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -26469,7 +26469,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": false,
@@ -26799,7 +26799,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,
@@ -27129,7 +27129,7 @@ exports[`Approval Tests - User Interaction Workflows > Object Manipulation Workf
           "materialVisible": true,
           "name": "Workplane(Solid)",
           "type": "Points",
-          "visible": true,
+          "visible": false,
         },
         {
           "materialVisible": true,

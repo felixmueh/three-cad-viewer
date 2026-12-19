@@ -319,7 +319,9 @@ describe("HighlightController — shader patching", () => {
     const c = controller();
     const mat = fakeMaterial();
     c.patchEdgeMaterial(mat);
-    const shader = shaderWith("  vec2 offset = vec2(0.0);\n  offset *= linewidth;");
+    const shader = shaderWith(
+      "  vec2 offset = vec2(0.0);\n  offset *= linewidth;",
+    );
     mat.onBeforeCompile(shader, null);
     expect(shader.vertexShader).toContain("hlEdgeState");
     expect(shader.vertexShader).not.toContain("offset *= linewidth;"); // replaced
@@ -449,7 +451,9 @@ describe("stock three shader anchors (loud guard for three upgrades)", () => {
     expect(THREE.ShaderLib.basic.fragmentShader).toContain(
       "#include <color_fragment>",
     );
-    expect(THREE.ShaderLib.points.vertexShader).toContain("gl_PointSize = size;");
+    expect(THREE.ShaderLib.points.vertexShader).toContain(
+      "gl_PointSize = size;",
+    );
     expect(THREE.ShaderLib.points.fragmentShader).toContain(
       "#include <color_fragment>",
     );
@@ -588,5 +592,79 @@ describe("HighlightController — agent marks", () => {
     corners.onBeforeCompile(pointShader, null);
     expect(pointShader.vertexShader).toContain(`(hlPtState ${mask}) != 0u`);
     c.dispose();
+  });
+});
+
+describe("HighlightController — corner markers", () => {
+  // A solid's marker Points costs a draw call every frame although it draws
+  // only flagged corners, so it is hidden while none of them carries a flag.
+  function setup() {
+    const reg = new ComponentRegistry();
+    const corner = (i, shape) =>
+      reg.register({
+        path: `/${shape}/vertices/vertices_${i}`,
+        name: `vertices_${i}`,
+        topo: "vertex",
+        subtype: "solid",
+        solidPath: `/${shape}`,
+      });
+    const a = [corner(0, "a"), corner(1, "a")];
+    const b = [corner(0, "b")];
+    const h = new HighlightController(reg);
+    const markerA = new THREE.Points();
+    const markerB = new THREE.Points();
+    h.trackCornerMarkers(markerA, a);
+    h.trackCornerMarkers(markerB, b);
+    return { h, a, b, markerA, markerB };
+  }
+
+  it("hides markers without a flagged corner", () => {
+    const { markerA, markerB } = setup();
+    expect(markerA.visible).toBe(false);
+    expect(markerB.visible).toBe(false);
+  });
+
+  it("shows a marker while any of its corners is hovered, selected or marked", () => {
+    const { h, a, b, markerA, markerB } = setup();
+    h.setHover(a[0]);
+    expect(markerA.visible).toBe(true);
+    expect(markerB.visible).toBe(false);
+    h.setSelected(a[1], true);
+    h.setHover(b[0]);
+    expect(markerA.visible).toBe(true);
+    expect(markerB.visible).toBe(true);
+    h.setSelected(a[1], false);
+    expect(markerA.visible).toBe(false);
+    h.setAgent([a[0]]);
+    h.setHover(null);
+    expect(markerA.visible).toBe(true);
+    expect(markerB.visible).toBe(false);
+  });
+
+  it("a flag already set when the marker is tracked shows it", () => {
+    const reg = new ComponentRegistry();
+    const id = reg.register({
+      path: "/c/vertices/vertices_0",
+      name: "vertices_0",
+      topo: "vertex",
+      subtype: null,
+      solidPath: null,
+    });
+    const h = new HighlightController(reg);
+    h.setSelected(id, true);
+    const marker = new THREE.Points();
+    h.trackCornerMarkers(marker, [id]);
+    expect(marker.visible).toBe(true);
+  });
+
+  it("clearSelection keeps agent-marked markers, clear hides all", () => {
+    const { h, a, b, markerA, markerB } = setup();
+    h.setAgent([a[0]]);
+    h.setSelected(b[0], true);
+    h.clearSelection();
+    expect(markerA.visible).toBe(true);
+    expect(markerB.visible).toBe(false);
+    h.clear();
+    expect(markerA.visible).toBe(false);
   });
 });

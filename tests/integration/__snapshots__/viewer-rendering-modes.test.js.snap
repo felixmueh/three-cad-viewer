@@ -83,7 +83,7 @@ exports[`Viewer - Rendering > renders solids as unified objects > box1-render 1`
         "materialVisible": true,
         "name": "Workplane(Solid)",
         "type": "Points",
-        "visible": true,
+        "visible": false,
       },
       {
         "materialVisible": true,
