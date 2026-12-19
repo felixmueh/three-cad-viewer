@@ -195,6 +195,12 @@ export type {
 
 // Group poses and collisions (Viewer.setGroupPoses, Viewer.checkCollisions)
 export type { GroupPosesPause } from "./scene/poses.js";
+// Joint gizmos and dragging joints in the view (Viewer.setJointGizmos)
+export type {
+  JointGizmo,
+  JointGizmoCallbacks,
+  JointGizmoHandle,
+} from "./scene/joint-gizmos.js";
 export type {
   CollisionPair,
   CollisionOptions,

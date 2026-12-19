@@ -152,6 +152,13 @@ export class PickingController {
    */
   private rightPress: { x: number; y: number; moved: boolean } | null = null;
 
+  /**
+   * While the host's joints can be dragged in the view (`Viewer.setJointGizmos`),
+   * a left press moves a joint rather than picks: hover, the click point, click
+   * selection and double-click pick are off. The right-click menu stays.
+   */
+  private suspended = false;
+
   constructor(host: PickHost) {
     this.host = host;
     // Always-on hover tracking (independent of any tool).
@@ -176,6 +183,28 @@ export class PickingController {
       "pointercancel",
       this.onPointerCancel,
     );
+  }
+
+  /** Turn hover, click selection and double-click pick off (`true`) or back on. */
+  setSuspended(flag: boolean): void {
+    if (flag === this.suspended) return;
+    this.suspended = flag;
+    if (flag && this.host.ready) this.clearHover();
+  }
+
+  /**
+   * The visible part (its tree leaf path) at a client point and the world
+   * point on it (null when the GPU lacks the position attachment); null over
+   * background. Whatever the shape filter: for dragging joints by their parts.
+   */
+  partAt(
+    clientX: number,
+    clientY: number,
+  ): { path: string; point: THREE.Vector3 | null } | null {
+    if (!this.host.ready) return null;
+    const hit = this.pickAtClient(clientX, clientY, false);
+    if (hit === null) return null;
+    return { path: leafPath(hit.info), point: hit.point?.clone() ?? null };
   }
 
   /** Remove every listener this controller owns. */
@@ -262,7 +291,12 @@ export class PickingController {
       this.rightPress = { x: e.clientX, y: e.clientY, moved: false };
       return;
     }
-    if (e.button !== 0 || !this.host.ready || !this.host.pointsOnModel()) {
+    if (
+      e.button !== 0 ||
+      this.suspended ||
+      !this.host.ready ||
+      !this.host.pointsOnModel()
+    ) {
       return;
     }
     const hit = this.pickAtClient(e.clientX, e.clientY);
@@ -442,7 +476,7 @@ export class PickingController {
    * camera is being dragged.
    */
   handleHover(): void {
-    if (!this.hoverPreselectActive()) return;
+    if (!this.hoverPreselectActive() || this.suspended) return;
     if (this.host.rendered.controls.isInteracting()) return;
     this.handleIdHover();
   }
@@ -703,7 +737,7 @@ export class PickingController {
 
   // Commit the currently-hovered object as a selection.
   private commitSelection(shift: boolean): void {
-    if (this.lastObject == null) return;
+    if (this.lastObject == null || this.suspended) return;
     // one object for a selected vertex, edge and face and multiple faces for a solid
     this.lastObject.toggleSelection();
     this.host.cadTools.handleSelectedObj(
@@ -739,7 +773,7 @@ export class PickingController {
    * null).
    */
   private onDoubleClick = (e: PointerEvent | MouseEvent): void => {
-    if (this.host.idPicker === null) return;
+    if (this.host.idPicker === null || this.suspended) return;
     const meta = KeyMapper.get(e, "meta");
     const shift = KeyMapper.get(e, "shift");
     const alt = KeyMapper.get(e, "alt");

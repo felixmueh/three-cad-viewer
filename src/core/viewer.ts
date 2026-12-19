@@ -84,6 +84,13 @@ import {
 } from "../scene/moves.js";
 import { GroupPoses, type GroupPosesPause } from "../scene/poses.js";
 import {
+  JointGizmoController,
+  type JointExtent,
+  type JointGizmo,
+  type JointGizmoCallbacks,
+  type JointGizmoHandle,
+} from "../scene/joint-gizmos.js";
+import {
   CollisionIndex,
   type CollisionOptions,
   type CollisionPair,
@@ -596,6 +603,8 @@ class Viewer {
   private _collisions: CollisionIndex | null = null;
   /** The lines {@link checkCollisions} drew where parts cross, in the scene. */
   private _collisionLines: THREE.Group | null = null;
+  /** The host's joint gizmos and dragging, see {@link setJointGizmos}; null while locked. */
+  private _jointGizmos: JointGizmoController | null = null;
   /** The parts {@link checkCollisions} tinted, with their own colours. */
   private _collisionTint = new Map<
     string,
@@ -1183,6 +1192,7 @@ class Viewer {
     // Before anything reads the groups' places (hover picking, the pick buffer).
     this._stepMoves();
     this._resumeGroupPoses();
+    this._jointGizmos?.beforeRender();
 
     // Hover preselection (always-on for non-GDS models; gated internally on the
     // active drag and the GDS format).
@@ -1663,6 +1673,10 @@ class Viewer {
       this._poses = null;
       this._posesPause = null;
       this._collisions = null;
+      // The gizmos name joints of the model that goes; the host sets them
+      // again with the next model's pose.
+      this._jointGizmos?.dispose();
+      this._jointGizmos = null;
       this._collisionTint.clear();
       this._collisionLines = null;
 
@@ -3230,6 +3244,123 @@ class Viewer {
     if (reason === this._posesPause) return;
     this._posesPause = reason;
     this._posesPauseListener?.(reason);
+  }
+
+  /**
+   * Unlock dragging joints in the view: draw a gizmo on each joint (a ring
+   * around a revolute axis with its limits as an arc and a mark at its value;
+   * an arrow along a prismatic travel with a cross at its value), and let a
+   * drag on a gizmo, or on a part a joint moves, drive that joint. Null locks
+   * again: no gizmos, picking as before.
+   *
+   * The viewer knows no joint chains: `gizmos` are the joints as drawn now
+   * (axis and origin already carried by their parents' poses), and a drag
+   * only reports values through `callbacks.onDrag(name, value)` (clamped to
+   * the limits). The host poses the model ({@link setGroupPoses}) and calls
+   * this again with the new values; the drag goes on across such calls.
+   * `callbacks` are kept when left out of a later call.
+   *
+   * While unlocked:
+   * - a left press on a gizmo, or on a part listed in a joint's `parts` (the
+   *   joint with the longest matching path, the deepest), starts a drag; the
+   *   camera does not move. Presses elsewhere, on fixed parts or the
+   *   background, orbit, pan and zoom as always; so do the wheel, the right
+   *   button and a SpaceMouse;
+   * - hover highlights the gizmo of the joint under the pointer and shows its
+   *   name and value; the usual hover highlight, click selection and
+   *   double-click pick are off (the right-click menu stays);
+   * - Escape during a drag asks for the value from before it
+   *   (`onDrag(name, start)`, then `onDragEnd(name, true)`);
+   * - explode, the model's own animation, a move loop and Studio hide the
+   *   gizmos and turn dragging off (picking comes back meanwhile).
+   *
+   * A new model (`clear()`) locks: the host sets the gizmos again.
+   * @param gizmos - the joints as drawn now, or null to lock.
+   * @param callbacks - what a drag tells the host.
+   * @public
+   */
+  setJointGizmos(
+    gizmos: JointGizmo[] | null,
+    callbacks?: JointGizmoCallbacks,
+  ): void {
+    if (gizmos === null || !this._rendered) {
+      this._jointGizmos?.dispose();
+      this._jointGizmos = null;
+      if (this._rendered) this.update(true, false);
+      return;
+    }
+    this._jointGizmos ??= new JointGizmoController({
+      canvas: this.renderer.domElement,
+      camera: () => this.rendered.camera.getCamera(),
+      scene: () => (this._rendered ? this.rendered.scene : null),
+      modelRadius: () => this.bb_radius,
+      extentOf: (paths) => this._jointExtent(paths),
+      pickPart: (x, y) => this.pickingController.partAt(x, y),
+      blocked: () =>
+        this._displacement() ?? (this.studioActive ? "studio" : null),
+      suspendPicking: (flag) => this.pickingController.setSuspended(flag),
+      render: () => this.update(true, false),
+    });
+    this._jointGizmos.set(gizmos, callbacks);
+    this._jointGizmos.beforeRender();
+  }
+
+  /**
+   * The gizmos as last set by {@link setJointGizmos}; null while locked.
+   * @public
+   */
+  getJointGizmos(): JointGizmo[] | null {
+    return this._jointGizmos?.current ?? null;
+  }
+
+  /**
+   * Where each joint's gizmo mark (at its value now) and the middle of its
+   * parts are on the page, in client coordinates; [] while locked. For hosts
+   * that point at a joint, and for tests that drag one.
+   * @public
+   */
+  jointGizmoHandles(): JointGizmoHandle[] {
+    return this._jointGizmos?.handles() ?? [];
+  }
+
+  /**
+   * The parts at `paths` (leaf or group paths) as drawn now, rigid with them:
+   * each face mesh's box in its own frame, carried into the world. The
+   * anchor is the mean of the boxes' centres.
+   */
+  private _jointExtent(paths: string[]): JointExtent | null {
+    const groups = this.rendered.nestedGroup.groups;
+    const corners: THREE.Vector3[] = [];
+    const centers: THREE.Vector3[] = [];
+    const seen = new Set<THREE.Object3D>();
+    for (const path of paths) {
+      const root = groups[path];
+      if (root === undefined) continue;
+      root.updateWorldMatrix(true, true);
+      root.traverse((object) => {
+        if (!isObjectGroup(object) || seen.has(object)) return;
+        seen.add(object);
+        const mesh = object.front ?? object.edges ?? null;
+        if (mesh === null) return;
+        const geometry = mesh.geometry as THREE.BufferGeometry;
+        if (geometry.boundingBox === null) geometry.computeBoundingBox();
+        const box = geometry.boundingBox;
+        if (box === null || box.isEmpty()) return;
+        const world = mesh.matrixWorld;
+        centers.push(box.getCenter(new THREE.Vector3()).applyMatrix4(world));
+        for (const x of [box.min.x, box.max.x]) {
+          for (const y of [box.min.y, box.max.y]) {
+            for (const z of [box.min.z, box.max.z]) {
+              corners.push(new THREE.Vector3(x, y, z).applyMatrix4(world));
+            }
+          }
+        }
+      });
+    }
+    if (centers.length === 0) return null;
+    const anchor = new THREE.Vector3();
+    for (const center of centers) anchor.add(center);
+    return { anchor: anchor.divideScalar(centers.length), corners };
   }
 
   /**
