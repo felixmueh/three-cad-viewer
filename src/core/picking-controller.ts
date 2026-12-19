@@ -364,6 +364,9 @@ export class PickingController {
     // and `host.rendered` THROWS when not rendered (optional chaining can't catch a
     // throwing getter), so guard on `ready` first.
     if (!this.host.ready) return;
+    // Suspended, the hover tint is the joint controller's (the selected
+    // joint's parts), not the pointer's: leave it.
+    if (this.suspended) return;
     this.host.rendered.nestedGroup?.highlight?.setHover(null);
   };
 
@@ -392,7 +395,9 @@ export class PickingController {
     const y = clientY - rect.top;
     if (x < 0 || y < 0 || x > rect.width || y > rect.height) return null;
     const topoFilter = filtered
-      ? pickerTopoFilter(this.host.display.shapeFilterDropDownMenu.currentFilter)
+      ? pickerTopoFilter(
+          this.host.display.shapeFilterDropDownMenu.currentFilter,
+        )
       : undefined;
     const hit = this.host.idPicker.pickAt(
       x,
@@ -581,7 +586,11 @@ export class PickingController {
     const vis = (
       m: THREE.Material | THREE.Material[] | null | undefined,
     ): boolean =>
-      m == null ? false : Array.isArray(m) ? m.some((x) => x.visible) : m.visible;
+      m == null
+        ? false
+        : Array.isArray(m)
+          ? m.some((x) => x.visible)
+          : m.visible;
     if (info.topo === "vertex") {
       // A pick-only corner cloud (solid OR standalone face/edge) has no visual of its own
       // → follow the owner's faces/edges. A standalone vertex node renders its own points.

@@ -1627,7 +1627,9 @@ class Viewer {
    * programs over; disposing the old ones then deletes none. A clear with
    * no model after it disposes them just as soon.
    */
-  private _disposeAfterPaint(...trees: Parameters<typeof deepDispose>[0][]): void {
+  private _disposeAfterPaint(
+    ...trees: Parameters<typeof deepDispose>[0][]
+  ): void {
     this._disposeLater.push(...trees);
     if (this._disposeTimer === null) {
       this._disposeTimer = setTimeout(() => this._flushDisposeLater(), 0);
@@ -1734,7 +1736,11 @@ class Viewer {
       // materials are the last users of their shader programs, which three.js
       // deletes with them, and the next model would compile the same programs
       // again (on a 900-part assembly about a third of a version step).
-      this._disposeAfterPaint(this._rendered.scene, this._rendered.clipping, this._rendered.gridHelper);
+      this._disposeAfterPaint(
+        this._rendered.scene,
+        this._rendered.clipping,
+        this._rendered.gridHelper,
+      );
       deepDispose(this._rendered.camera);
       deepDispose(this._rendered.controls);
       deepDispose(this._rendered.treeview);
@@ -3247,36 +3253,42 @@ class Viewer {
   }
 
   /**
-   * Unlock dragging joints in the view: draw a gizmo on each joint (a ring
-   * around a revolute axis with its limits as an arc and a mark at its value;
-   * an arrow along a prismatic travel with a cross at its value), and let a
-   * drag on a gizmo, or on a part a joint moves, drive that joint. Null locks
-   * again: no gizmos, picking as before.
+   * Unlock dragging joints in the view. A click on a part a joint moves
+   * selects that joint: its parts take the hover tint and its handle shows,
+   * small and amber like the section planes' (a prismatic joint an arrow
+   * along its travel, standing where the part was clicked; a revolute joint a
+   * short arc around its axis there). Dragging the handle, or pressing on a
+   * jointed part and moving past a few pixels, drives that joint. Null locks
+   * again: no handle, picking as before.
    *
    * The viewer knows no joint chains: `gizmos` are the joints as drawn now
    * (axis and origin already carried by their parents' poses), and a drag
    * only reports values through `callbacks.onDrag(name, value)` (clamped to
    * the limits). The host poses the model ({@link setGroupPoses}) and calls
-   * this again with the new values; the drag goes on across such calls.
-   * `callbacks` are kept when left out of a later call.
+   * this again with the new values; the drag and the selection go on across
+   * such calls. `callbacks` are kept when left out of a later call.
    *
    * While unlocked:
-   * - a left press on a gizmo, or on a part listed in a joint's `parts` (the
-   *   joint with the longest matching path, the deepest), starts a drag; the
-   *   camera does not move. Presses elsewhere, on fixed parts or the
-   *   background, orbit, pan and zoom as always; so do the wheel, the right
-   *   button and a SpaceMouse;
-   * - hover highlights the gizmo of the joint under the pointer and shows its
-   *   name and value; the usual hover highlight, click selection and
-   *   double-click pick are off (the right-click menu stays);
+   * - a click on a jointed part (the joint with the longest matching path in
+   *   its `parts`, the deepest; a follower's `leader`) selects it, on another
+   *   one switches, on a fixed part or the background selects none
+   *   (`callbacks.onSelect`); only the selected joint has a handle;
+   * - a press on the handle, or on a jointed part, that moves more than a few
+   *   pixels drags that joint (and selects it); the camera is frozen for the
+   *   drag. Other presses orbit, pan and zoom as always; so do the wheel, the
+   *   right button and a SpaceMouse;
+   * - the hovered or dragged handle lights up and shows the joint's value and
+   *   its limits; the usual hover highlight, click selection and double-click
+   *   pick are off (the right-click menu stays);
    * - Escape during a drag asks for the value from before it
    *   (`onDrag(name, start)`, then `onDragEnd(name, true)`);
    * - explode, the model's own animation, a move loop and Studio hide the
-   *   gizmos and turn dragging off (picking comes back meanwhile).
+   *   handle and the lit parts and turn dragging off (picking comes back
+   *   meanwhile).
    *
-   * A new model (`clear()`) locks: the host sets the gizmos again.
+   * A new model (`clear()`) locks: the host sets the joints again.
    * @param gizmos - the joints as drawn now, or null to lock.
-   * @param callbacks - what a drag tells the host.
+   * @param callbacks - what a drag or a selection tells the host.
    * @public
    */
   setJointGizmos(
@@ -3292,9 +3304,11 @@ class Viewer {
     this._jointGizmos ??= new JointGizmoController({
       canvas: this.renderer.domElement,
       camera: () => this.rendered.camera.getCamera(),
-      scene: () => (this._rendered ? this.rendered.scene : null),
-      modelRadius: () => this.bb_radius,
       extentOf: (paths) => this._jointExtent(paths),
+      frameOf: (paths) => this._jointFrame(paths),
+      highlightParts: (paths) => {
+        this.rendered.nestedGroup.highlight?.setHoverPaths(paths ?? []);
+      },
       pickPart: (x, y) => this.pickingController.partAt(x, y),
       blocked: () =>
         this._displacement() ?? (this.studioActive ? "studio" : null),
@@ -3306,7 +3320,7 @@ class Viewer {
   }
 
   /**
-   * The gizmos as last set by {@link setJointGizmos}; null while locked.
+   * The joints as last set by {@link setJointGizmos}; null while locked.
    * @public
    */
   getJointGizmos(): JointGizmo[] | null {
@@ -3314,13 +3328,50 @@ class Viewer {
   }
 
   /**
-   * Where each joint's gizmo mark (at its value now) and the middle of its
-   * parts are on the page, in client coordinates; [] while locked. For hosts
-   * that point at a joint, and for tests that drag one.
+   * Select the joint `name` while unlocked, as a click on its part would
+   * (its handle at the middle of its parts), or none with null. For a host's
+   * list of joints. Tells `callbacks.onSelect` when the selection changes.
+   * @public
+   */
+  selectJointGizmo(name: string | null): void {
+    this._jointGizmos?.selectJoint(name);
+  }
+
+  /**
+   * The selected joint's name; null while none is selected or locked.
+   * @public
+   */
+  getSelectedJointGizmo(): string | null {
+    return this._jointGizmos?.selectedName ?? null;
+  }
+
+  /**
+   * Where each joint is on the page, in client coordinates: a point on its
+   * handle to press (only the selected joint's, while shown) and the middle
+   * of its parts; [] while locked. For hosts that point at a joint, and for
+   * tests that drag one.
    * @public
    */
   jointGizmoHandles(): JointGizmoHandle[] {
     return this._jointGizmos?.handles() ?? [];
+  }
+
+  /** The world matrix of the first leaf part under `paths`, which a joint's pose moves. */
+  private _jointFrame(paths: string[]): THREE.Matrix4 | null {
+    const groups = this.rendered.nestedGroup.groups;
+    for (const path of paths) {
+      const root = groups[path];
+      if (root === undefined) continue;
+      let leaf: THREE.Object3D | null = null;
+      root.traverse((object) => {
+        if (leaf === null && isObjectGroup(object)) leaf = object;
+      });
+      if (leaf === null) continue;
+      const found = leaf as THREE.Object3D;
+      found.updateWorldMatrix(true, false);
+      return found.matrixWorld.clone();
+    }
+    return null;
   }
 
   /**

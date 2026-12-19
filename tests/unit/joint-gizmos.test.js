@@ -1,21 +1,21 @@
 /**
- * The geometry and drag math of joint gizmos (`src/scene/joint-gizmos.ts`):
- * where a gizmo goes, which gizmo a press grabs, and which joint value a
- * mouse position means. Pure functions on a real three.js camera; the
- * viewer's wiring is in tests/integration/joint-gizmos.test.js.
+ * The geometry and drag math of dragging joints (`src/scene/joint-gizmos.ts`):
+ * where a joint's axis is placed for its handle or a grab, and which joint
+ * value a mouse position means. Pure functions on a real three.js camera; the
+ * viewer's wiring and the handle are in tests/integration/joint-gizmos.test.js.
  */
 import { describe, test, expect } from "vitest";
 import * as THREE from "three";
 import {
-  gizmoShape,
-  gizmoLines,
-  pickGizmo,
+  jointShape,
   beginDrag,
   dragValue,
   toScreen,
 } from "../../src/scene/joint-gizmos.js";
 
 const SIZE = { width: 400, height: 400 };
+/** The distance of a grab from the axis in the revolute drags. */
+const R = 26;
 
 /** An orthographic camera at `position` looking at the origin, 200 units across. */
 function camera(position, up = [0, 1, 0]) {
@@ -26,19 +26,6 @@ function camera(position, up = [0, 1, 0]) {
   cam.updateMatrixWorld();
   cam.updateProjectionMatrix();
   return cam;
-}
-
-/** A box's corners and middle, as the viewer hands them over. */
-function extent(min, max) {
-  const corners = [];
-  for (const x of [min[0], max[0]])
-    for (const y of [min[1], max[1]])
-      for (const z of [min[2], max[2]])
-        corners.push(new THREE.Vector3(x, y, z));
-  const anchor = new THREE.Vector3(...min)
-    .add(new THREE.Vector3(...max))
-    .multiplyScalar(0.5);
-  return { anchor, corners };
 }
 
 function revolute(overrides = {}) {
@@ -62,113 +49,33 @@ function screenOf(point, cam) {
 // Shape
 // =============================================================================
 
-describe("gizmo shape", () => {
-  test("a ring sits on the axis level with its parts, sized to their reach, its zero toward them", () => {
-    // An arm from the axis out to x = 40, at heights 10..14.
-    const shape = gizmoShape(revolute(), extent([0, -2, 10], [40, 2, 14]), 100);
-    expect(shape.center.toArray()).toEqual([0, 0, 12]);
-    // Reach: the far corner (40, ±2) → √1604 ≈ 40.05; the ring at 0.65 of it.
-    expect(shape.radius).toBeCloseTo(0.65 * Math.hypot(40, 2), 6);
-    expect(shape.zero.toArray().map((v) => Math.round(v * 1e6) / 1e6)).toEqual([
-      1, 0, 0,
-    ]);
+describe("joint shape", () => {
+  test("revolute: the centre is the axis point level with the anchor, the zero toward it", () => {
+    const shape = jointShape(
+      revolute({ axis: [0, 0, 2], origin: [1, 1, 0] }),
+      new THREE.Vector3(11, 1, 12),
+    );
+    expect(shape.axis.toArray()).toEqual([0, 0, 1]);
+    expect(shape.center.toArray()).toEqual([1, 1, 12]);
+    expect(shape.zero.toArray()).toEqual([1, 0, 0]);
+    expect(shape.value).toBe(0);
+    expect(shape.limits).toEqual([-90, 90]);
   });
 
-  test("the ring keeps between 6 % and 60 % of the model's radius", () => {
-    const tiny = gizmoShape(
-      revolute(),
-      extent([0, 0, 0], [0.1, 0.1, 0.1]),
-      100,
-    );
-    expect(tiny.radius).toBeCloseTo(6);
-    const long = gizmoShape(revolute(), extent([0, 0, 0], [500, 1, 1]), 100);
-    expect(long.radius).toBeCloseTo(60);
+  test("revolute anchored on its axis: some direction across the axis", () => {
+    const shape = jointShape(revolute(), new THREE.Vector3(0, 0, 5));
+    expect(shape.center.toArray()).toEqual([0, 0, 5]);
+    expect(shape.zero.length()).toBeCloseTo(1);
+    expect(shape.zero.dot(shape.axis)).toBeCloseTo(0);
   });
 
-  test("a prismatic gizmo marks the parts' middle", () => {
-    const shape = gizmoShape(
-      {
-        ...revolute(),
-        kind: "prismatic",
-        origin: null,
-        axis: [2, 0, 0],
-        value: 3,
-        limits: [-5, 10],
-      },
-      extent([0, 0, 0], [4, 4, 4]),
-      100,
+  test("prismatic: the centre is the anchor itself", () => {
+    const shape = jointShape(
+      revolute({ kind: "prismatic", origin: null, axis: [3, 0, 0] }),
+      new THREE.Vector3(4, 5, 6),
     );
-    expect(shape.center.toArray()).toEqual([2, 2, 2]);
+    expect(shape.center.toArray()).toEqual([4, 5, 6]);
     expect(shape.axis.toArray()).toEqual([1, 0, 0]);
-  });
-});
-
-describe("gizmo lines", () => {
-  test("revolute: the mark crosses the ring at the value now, the range ends at the limits", () => {
-    const shape = gizmoShape(
-      revolute({ value: 30, limits: [0, 90] }),
-      extent([0, 0, 0], [40, 0, 0]),
-      100,
-    );
-    const lines = gizmoLines(shape);
-    const r = shape.radius;
-    // The mark: radial at `zero` (+x), from 0.78 r to 1.22 r.
-    expect(lines.mark.map((v) => Math.round(v * 1e6) / 1e6)).toEqual(
-      [0.78 * r, 0, 0, 1.22 * r, 0, 0].map((v) => Math.round(v * 1e6) / 1e6),
-    );
-    // The range arc starts at lo − value = −30° and ends at hi − value = +60°.
-    const first = new THREE.Vector3(...lines.range.slice(0, 3));
-    expect(THREE.MathUtils.radToDeg(Math.atan2(first.y, first.x))).toBeCloseTo(
-      -30,
-    );
-    expect(lines.thin.length).toBeGreaterThan(0);
-  });
-
-  test("revolute with limits of a full turn or more: the range is the whole ring, no thin ring", () => {
-    const shape = gizmoShape(revolute({ limits: [-180, 180] }), null, 100);
-    expect(gizmoLines(shape).thin).toEqual([]);
-  });
-
-  test("prismatic: the travel runs from the low to the high limit", () => {
-    const shape = gizmoShape(
-      {
-        ...revolute(),
-        kind: "prismatic",
-        origin: null,
-        axis: [1, 0, 0],
-        value: 2,
-        limits: [-5, 10],
-      },
-      extent([0, 0, 0], [0, 0, 0]),
-      100,
-    );
-    const travel = gizmoLines(shape).range.slice(0, 6);
-    expect(travel).toEqual([-7, 0, 0, 8, 0, 0]);
-  });
-});
-
-// =============================================================================
-// Grabbing
-// =============================================================================
-
-describe("picking a gizmo on screen", () => {
-  const cam = camera([0, 0, 100]);
-  const shape = gizmoShape(revolute(), extent([0, 0, 0], [40, 0, 0]), 100);
-
-  test("a press within 8 px of a gizmo line grabs it, at the line's point there", () => {
-    const at = screenOf([shape.radius, 0, 0], cam);
-    const hit = pickGizmo([shape], at.x + 5, at.y, cam, SIZE);
-    expect(hit?.shape.name).toBe("pitch");
-    // 5 px is 2.5 units here; the mark across the ring passes right under the press.
-    expect(hit.point.x).toBeCloseTo(shape.radius + 2.5, 6);
-  });
-
-  test("a press further off grabs nothing; nor does a gizmo without a handle", () => {
-    const at = screenOf([shape.radius, 0, 0], cam);
-    expect(pickGizmo([shape], at.x + 20, at.y + 20, cam, SIZE)).toBeNull();
-    expect(
-      pickGizmo([{ ...shape, handle: false }], at.x, at.y, cam, SIZE),
-    ).toBeNull();
   });
 });
 
@@ -179,12 +86,11 @@ describe("picking a gizmo on screen", () => {
 describe("dragging a revolute joint", () => {
   test("the grabbed point follows the mouse around the axis, counted on past 180°", () => {
     const cam = camera([0, 0, 100]); // looking down the axis: the plane faces the camera
-    const shape = gizmoShape(
+    const shape = jointShape(
       revolute({ limits: [-400, 400] }),
-      extent([0, 0, 0], [40, 0, 0]),
-      100,
+      new THREE.Vector3(R, 0, 0),
     );
-    const r = shape.radius;
+    const r = R;
     const start = screenOf([r, 0, 0], cam);
     const drag = beginDrag(
       shape,
@@ -208,12 +114,11 @@ describe("dragging a revolute joint", () => {
 
   test("values are clamped to the limits, and coming back unclamps", () => {
     const cam = camera([0, 0, 100]);
-    const shape = gizmoShape(
+    const shape = jointShape(
       revolute({ limits: [-30, 45] }),
-      extent([0, 0, 0], [40, 0, 0]),
-      100,
+      new THREE.Vector3(R, 0, 0),
     );
-    const r = shape.radius;
+    const r = R;
     const start = screenOf([r, 0, 0], cam);
     const drag = beginDrag(
       shape,
@@ -236,10 +141,9 @@ describe("dragging a revolute joint", () => {
   test("an axis across the view falls back to the mouse's motion on screen", () => {
     // Axis z, camera on +y looking at the origin: the plane normal to z is edge-on.
     const cam = camera([0, 100, 0], [0, 0, 1]);
-    const shape = gizmoShape(
+    const shape = jointShape(
       revolute({ value: 0 }),
-      extent([0, 0, 0], [40, 0, 0]),
-      100,
+      new THREE.Vector3(R, 0, 0),
     );
     const grab = new THREE.Vector3(30, 0, 0);
     const start = screenOf(grab.toArray(), cam);
@@ -255,7 +159,7 @@ describe("dragging a revolute joint", () => {
 
   test("a grab on the axis turns with the motion across it on screen", () => {
     const cam = camera([0, 0, 100]);
-    const shape = gizmoShape(revolute(), extent([0, 0, 0], [40, 0, 0]), 100);
+    const shape = jointShape(revolute(), new THREE.Vector3(R, 0, 0));
     const grab = new THREE.Vector3(0, 0, 0);
     const start = screenOf([0, 0, 0], cam);
     const drag = beginDrag(shape, grab, start.x, start.y, cam, SIZE);
@@ -269,7 +173,7 @@ describe("dragging a revolute joint", () => {
 
 describe("dragging a prismatic joint", () => {
   const prismatic = (overrides = {}) =>
-    gizmoShape(
+    jointShape(
       {
         ...revolute(),
         kind: "prismatic",
@@ -279,8 +183,7 @@ describe("dragging a prismatic joint", () => {
         limits: [-20, 20],
         ...overrides,
       },
-      extent([0, 0, 0], [0, 0, 0]),
-      100,
+      new THREE.Vector3(0, 0, 0),
     );
 
   test("the drag projected onto the axis, clamped", () => {

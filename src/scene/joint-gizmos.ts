@@ -1,24 +1,26 @@
 import * as THREE from "three";
-import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
-import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
-import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { JointHandle } from "../ui/joint-handle.js";
+import { DRAG_THRESHOLD_PX, freezeCamera } from "../ui/viewport-handle.js";
 
 /*
- * Gizmos on a host's joints, and dragging joints in the view
- * (`Viewer.setJointGizmos`).
+ * Dragging a host's joints in the view (`Viewer.setJointGizmos`).
  *
  * The viewer knows nothing about joint chains: the host (ocp_viewer's Joints
  * panel) hands over each joint as it is drawn now (its axis through a point,
  * its kind, value and limits, the parts it moves directly) and hears back the
  * values a drag asks for. The host then poses the model (`setGroupPoses`) and
- * hands the gizmos over again, so the viewer never computes a pose itself.
+ * hands the joints over again, so the viewer never computes a pose itself.
  *
- * While gizmos are set, the view is "unlocked":
- * - a revolute joint shows a ring around its axis, with its limits as an arc
- *   and a tick at its value; a prismatic joint an arrow along its travel with
- *   a cross at its value;
- * - dragging a gizmo, or a part a joint moves, drives that joint; the camera
- *   does not move then; anywhere else the camera controls work as always;
+ * While joints are set, the view is "unlocked":
+ * - a click on a part a joint moves selects that joint: its parts are lit
+ *   with the hover tint and its handle shows where the part was clicked (a
+ *   prismatic joint the section planes' arrow along its travel, a revolute
+ *   one a short arc around its axis; see ../ui/joint-handle.ts). A click on
+ *   another jointed part selects that joint, one on a fixed part or the
+ *   background selects none. Only the selected joint has a handle;
+ * - dragging the handle, or pressing on a jointed part and moving past a few
+ *   pixels, drives that joint (and selects it); the camera is frozen for the
+ *   drag. Anywhere else the camera controls work as always;
  * - the usual picking (hover highlight, click to select, double-click) is off.
  */
 
@@ -30,7 +32,7 @@ type Vec3 = [number, number, number];
 
 /** One joint as the host draws it now (`Viewer.setJointGizmos`). */
 export interface JointGizmo {
-  /** The joint's name, handed back in the callbacks and shown in the tooltip. */
+  /** The joint's name, handed back in the callbacks and shown in the handle's label. */
   name: string;
   kind: "revolute" | "prismatic";
   /** Direction of the axis (revolute) or of travel (prismatic), as drawn now. */
@@ -43,87 +45,72 @@ export interface JointGizmo {
   limits: [number, number];
   /**
    * The tree paths (leaf or group) of the parts this joint moves directly, not
-   * through a child joint: grabbing one of them drives this joint, and the
-   * gizmo is sized and placed by them.
+   * through a child joint: grabbing one of them drives this joint, and they
+   * are lit while it is selected.
    */
   parts: string[];
-  /** Whether to draw a gizmo (default true); false: only its parts can be dragged (e.g. a geared follower). */
+  /** Whether the joint has a handle (default true); false: only its parts can be dragged (e.g. a geared follower). */
   handle?: boolean;
+  /**
+   * The joint a click on this joint's parts selects (default: this one): a
+   * follower names its leader, whose handle then shows. A drag on the parts
+   * still drives this joint.
+   */
+  leader?: string;
 }
 
-/** What the viewer tells the host during a drag. */
+/** What the viewer tells the host. */
 export interface JointGizmoCallbacks {
-  /** A drag of `name` starts (a gizmo or one of its parts was grabbed). */
+  /** A drag of `name` starts (its handle or one of its parts was dragged past a few pixels). */
   onDragStart?: (name: string) => void;
-  /** The drag asks for `value` (clamped to the limits): pose the model and set the gizmos again. */
+  /** The drag asks for `value` (clamped to the limits): pose the model and set the joints again. */
   onDrag: (name: string, value: number) => void;
   /**
    * The drag ended: released, or `cancelled` by Escape, in which case
    * `onDrag` has just asked for the value from before the drag.
    */
   onDragEnd?: (name: string, cancelled: boolean) => void;
+  /** The selected joint changed (a click in the view, `selectJointGizmo`, or the joint went away); null: none. */
+  onSelect?: (name: string | null) => void;
 }
 
-/** Where a joint's gizmo is on screen, for hosts and tests (`Viewer.jointGizmoHandles`). */
+/** Where a joint is on screen, for hosts and tests (`Viewer.jointGizmoHandles`). */
 export interface JointGizmoHandle {
   name: string;
-  /** Client (page) coordinates of the gizmo's mark for the value now; null without a gizmo. */
+  /** Whether this joint is the selected one. */
+  selected: boolean;
+  /** Client (page) coordinates of a point on the joint's handle to press; null unless it is selected and shown. */
   handle: [number, number] | null;
-  /** Client coordinates of the middle of the joint's parts (their anchor); null without parts. */
+  /** Client coordinates of the middle of the joint's parts; null without parts. */
   anchor: [number, number] | null;
 }
 
 // =============================================================================
-// The look
-// =============================================================================
-
-// One colour for every gizmo, rare in models (magenta), and lighter on hover.
-// Collisions are red, the selection and agent marks blue and yellow.
-const GIZMO_COLOR = 0xc2189b;
-const GIZMO_HOVER_COLOR = 0xff4fd8;
-// Line widths in screen pixels: the full turn thin and faint, the range the
-// joint may move in thicker, the mark at the value thickest.
-const RING_PX = 1.5;
-const RANGE_PX = 3;
-const MARK_PX = 4;
-const HOVER_EXTRA_PX = 1.5;
-// Above annotations (100000) and collision lines.
-const RENDER_ORDER = 100100;
-// A press this close to a gizmo (screen px) grabs it.
-const PICK_PX = 8;
-const CIRCLE_SEGMENTS = 96;
-
-// =============================================================================
-// Shape: where each gizmo goes
+// Shape: a joint's axis, placed for a handle or a drag
 // =============================================================================
 
 /**
  * The parts of one joint as drawn now: the middle of their boxes and the
  * boxes' corners, all rigid with the parts (each part's box in its own frame,
- * carried into the world by its transform), so a gizmo built from them does
- * not wobble as the parts turn.
+ * carried into the world by its transform).
  */
 export interface JointExtent {
   anchor: THREE.Vector3;
   corners: THREE.Vector3[];
 }
 
-/** A gizmo's geometry in world (= model) coordinates. */
-export interface GizmoShape {
+/** A joint's axis placed at a point of interest (the handle's anchor, or a grab). */
+export interface JointShape {
   name: string;
   kind: "revolute" | "prismatic";
   /** Unit axis. */
   axis: THREE.Vector3;
-  /** Revolute: the ring's centre on the axis. Prismatic: the parts' anchor (the mark). */
+  /** Revolute: the point of the axis level with the anchor. Prismatic: the anchor. */
   center: THREE.Vector3;
-  /** Revolute: the ring's radius. Prismatic: the size of the arrowheads and the mark. */
-  radius: number;
-  /** Unit vector perpendicular to the axis: the direction of the value now on the ring. */
+  /** Unit vector perpendicular to the axis: from the axis toward the anchor (revolute). */
   zero: THREE.Vector3;
   value: number;
   limits: [number, number];
-  /** Whether a gizmo is drawn and can be grabbed. */
-  handle: boolean;
 }
 
 /** Any unit vector perpendicular to the unit vector `axis`. */
@@ -141,173 +128,40 @@ function flatten(v: THREE.Vector3, axis: THREE.Vector3): THREE.Vector3 {
 }
 
 /**
- * Where a joint's gizmo goes, from the joint as drawn and its parts.
- *
- * - Revolute: the ring's centre is the point of the axis nearest the parts'
- *   middle (it does not move as the joint turns), its radius 0.65 of the
- *   parts' reach from the axis, so the ring sits across the parts it turns
- *   and reads as theirs; kept between 6 % and 60 % of the model's radius, so
- *   a tiny part still gets a ring one can grab and a long arm no hoop around
- *   the whole model. The value now points from the centre toward the parts.
- * - Prismatic: the mark sits at the parts' middle; the travel runs along the
- *   axis from where the limits would put it.
- *
- * Without parts (none found in the model), the ring centres on `origin` with
- * the smallest size. `modelRadius` is the model's bounding-sphere radius.
+ * `gizmo`'s axis placed at the world point `anchor` (where its part was
+ * clicked or grabbed): a revolute joint's centre is the point of its axis
+ * level with the anchor, its zero the direction from there to the anchor; a
+ * prismatic joint's centre is the anchor itself.
  */
-export function gizmoShape(
+export function jointShape(
   gizmo: JointGizmo,
-  extent: JointExtent | null,
-  modelRadius: number,
-): GizmoShape {
+  anchor: THREE.Vector3,
+): JointShape {
   const axis = new THREE.Vector3(...gizmo.axis);
   if (axis.lengthSq() === 0) axis.set(0, 0, 1);
   axis.normalize();
-  const size = Math.max(modelRadius, 1e-6);
-  const handle = gizmo.handle !== false;
   const base = {
     name: gizmo.name,
     kind: gizmo.kind,
     axis,
     value: gizmo.value,
     limits: gizmo.limits,
-    handle,
   };
-
-  if (gizmo.kind === "prismatic") {
-    const center =
-      extent?.anchor.clone() ??
-      new THREE.Vector3(...(gizmo.origin ?? [0, 0, 0]));
-    return { ...base, center, radius: 0.04 * size, zero: perpendicular(axis) };
+  if (gizmo.kind === "prismatic" || gizmo.origin === null) {
+    return { ...base, center: anchor.clone(), zero: perpendicular(axis) };
   }
-
-  const origin = new THREE.Vector3(...(gizmo.origin ?? [0, 0, 0]));
-  const anchor = extent?.anchor ?? origin;
+  const origin = new THREE.Vector3(...gizmo.origin);
   const center = origin
     .clone()
     .addScaledVector(axis, anchor.clone().sub(origin).dot(axis));
-  let reach = 0;
-  for (const corner of extent?.corners ?? []) {
-    reach = Math.max(reach, flatten(corner.clone().sub(center), axis).length());
-  }
-  const radius = Math.min(0.6 * size, Math.max(0.06 * size, 0.65 * reach));
   const toward = flatten(anchor.clone().sub(center), axis);
   const zero =
-    toward.length() > 1e-6 * size ? toward.normalize() : perpendicular(axis);
-  return { ...base, center, radius, zero };
-}
-
-/** The point at `degrees` from the value now on a revolute gizmo's ring of radius `radius`. */
-function ringPoint(
-  shape: GizmoShape,
-  degrees: number,
-  radius: number = shape.radius,
-): THREE.Vector3 {
-  // Turning `zero` about the axis by θ (right hand): zero·cos θ + (axis × zero)·sin θ.
-  const theta = THREE.MathUtils.degToRad(degrees);
-  const side = shape.axis.clone().cross(shape.zero);
-  return shape.center
-    .clone()
-    .addScaledVector(shape.zero, radius * Math.cos(theta))
-    .addScaledVector(side, radius * Math.sin(theta));
-}
-
-/** Line segments (6 numbers each), in three widths: the thin full turn or track, the range, the mark. */
-export interface GizmoLines {
-  thin: number[];
-  range: number[];
-  mark: number[];
-}
-
-/**
- * The lines of a gizmo. Revolute: the full turn (thin), the arc between the
- * limits (thicker; the whole turn when they span 360° or more), short caps
- * across the ring at both limits, and a longer mark across the ring at the
- * value now. Prismatic: the travel between the limits with arrowheads at
- * both ends, and a cross at the value now.
- */
-export function gizmoLines(shape: GizmoShape): GizmoLines {
-  const lines: GizmoLines = { thin: [], range: [], mark: [] };
-  const push = (into: number[], a: THREE.Vector3, b: THREE.Vector3): void => {
-    into.push(a.x, a.y, a.z, b.x, b.y, b.z);
-  };
-  const [lo, hi] = shape.limits;
-
-  if (shape.kind === "revolute") {
-    const arc = (into: number[], from: number, to: number): void => {
-      const steps = Math.max(
-        2,
-        Math.ceil((Math.abs(to - from) / 360) * CIRCLE_SEGMENTS),
-      );
-      let previous = ringPoint(shape, from);
-      for (let i = 1; i <= steps; i++) {
-        const next = ringPoint(shape, from + ((to - from) * i) / steps);
-        push(into, previous, next);
-        previous = next;
-      }
-    };
-    const across = (
-      into: number[],
-      at: number,
-      inner: number,
-      outer: number,
-    ): void => {
-      push(
-        into,
-        ringPoint(shape, at, shape.radius * inner),
-        ringPoint(shape, at, shape.radius * outer),
-      );
-    };
-    const full = hi - lo >= 360;
-    if (full) {
-      arc(lines.range, 0, 360);
-    } else {
-      arc(lines.thin, 0, 360);
-      // The limits relative to the value now, which sits at `zero`.
-      arc(lines.range, lo - shape.value, hi - shape.value);
-      across(lines.range, lo - shape.value, 0.9, 1.1);
-      across(lines.range, hi - shape.value, 0.9, 1.1);
-    }
-    across(lines.mark, 0, 0.78, 1.22);
-    return lines;
-  }
-
-  // Prismatic: the travel, where the limits put the parts' middle.
-  const at = (value: number): THREE.Vector3 =>
-    shape.center.clone().addScaledVector(shape.axis, value - shape.value);
-  const start = at(lo);
-  const end = at(hi);
-  push(lines.range, start, end);
-  const side = shape.zero;
-  const other = shape.axis.clone().cross(side);
-  const size = shape.radius;
-  // Arrowheads pointing out of the travel, in two planes so they read from any side.
-  for (const [tip, sign] of [
-    [end, 1],
-    [start, -1],
-  ] as const) {
-    for (const across of [side, other]) {
-      for (const flank of [1, -1]) {
-        const back = tip
-          .clone()
-          .addScaledVector(shape.axis, -sign * size)
-          .addScaledVector(across, flank * size * 0.5);
-        push(lines.range, tip, back);
-      }
-    }
-  }
-  for (const across of [side, other]) {
-    push(
-      lines.mark,
-      shape.center.clone().addScaledVector(across, -size * 0.8),
-      shape.center.clone().addScaledVector(across, size * 0.8),
-    );
-  }
-  return lines;
+    toward.lengthSq() > 1e-18 ? toward.normalize() : perpendicular(axis);
+  return { ...base, center, zero };
 }
 
 // =============================================================================
-// Screen: grabbing a gizmo
+// Screen helpers
 // =============================================================================
 
 /** Canvas size in CSS pixels, for projecting to and from the screen. */
@@ -345,63 +199,6 @@ export function rayAt(
   return raycaster.ray;
 }
 
-/**
- * The gizmo line nearest the canvas point (x, y) within {@link PICK_PX},
- * measured on screen, and the world point there; null when none is near.
- * Lines are thin, so they are picked on screen rather than by a ray in 3D.
- * Revolute gizmos are grabbed by their ring, prismatic ones by their travel.
- */
-export function pickGizmo(
-  shapes: GizmoShape[],
-  x: number,
-  y: number,
-  camera: THREE.Camera,
-  size: ScreenSize,
-): { shape: GizmoShape; point: THREE.Vector3 } | null {
-  const cursor = new THREE.Vector2(x, y);
-  let best: {
-    shape: GizmoShape;
-    point: THREE.Vector3;
-    distance: number;
-  } | null = null;
-  for (const shape of shapes) {
-    if (!shape.handle) continue;
-    const lines = gizmoLines(shape);
-    const segments = [...lines.thin, ...lines.range, ...lines.mark];
-    for (let i = 0; i < segments.length; i += 6) {
-      const a = new THREE.Vector3(
-        segments[i],
-        segments[i + 1],
-        segments[i + 2],
-      );
-      const b = new THREE.Vector3(
-        segments[i + 3],
-        segments[i + 4],
-        segments[i + 5],
-      );
-      const sa = toScreen(a, camera, size);
-      const sb = toScreen(b, camera, size);
-      if (sa === null || sb === null) continue;
-      const along = sb.clone().sub(sa);
-      const t =
-        along.lengthSq() === 0
-          ? 0
-          : THREE.MathUtils.clamp(
-              cursor.clone().sub(sa).dot(along) / along.lengthSq(),
-              0,
-              1,
-            );
-      const distance = sa.clone().addScaledVector(along, t).distanceTo(cursor);
-      if (distance <= PICK_PX && (best === null || distance < best.distance)) {
-        // Linear on screen is not linear in perspective, but over a segment of
-        // a few pixels the difference does not matter.
-        best = { shape, point: a.clone().lerp(b, t), distance };
-      }
-    }
-  }
-  return best === null ? null : { shape: best.shape, point: best.point };
-}
-
 // =============================================================================
 // Drag: from the mouse to a joint value
 // =============================================================================
@@ -431,7 +228,7 @@ export function pickGizmo(
  * the axis points within ~14° of the view direction.
  */
 export interface JointDrag {
-  shape: GizmoShape;
+  shape: JointShape;
   startValue: number;
   mode: "plane" | "screen";
   grab: THREE.Vector3;
@@ -453,7 +250,7 @@ function wrapAngle(angle: number): number {
 }
 
 /** The angle (rad) of `point` around the axis, from the shape's zero direction. */
-function angleAround(shape: GizmoShape, point: THREE.Vector3): number {
+function angleAround(shape: JointShape, point: THREE.Vector3): number {
   const radial = flatten(point.clone().sub(shape.center), shape.axis);
   const side = shape.axis.clone().cross(shape.zero);
   return Math.atan2(radial.dot(side), radial.dot(shape.zero));
@@ -470,7 +267,7 @@ function onPlane(drag: JointDrag, ray: THREE.Ray): THREE.Vector3 | null {
 
 /** Offset along the axis line through `grab` of its point nearest the ray. */
 function alongAxis(
-  shape: GizmoShape,
+  shape: JointShape,
   grab: THREE.Vector3,
   ray: THREE.Ray,
 ): number {
@@ -487,7 +284,7 @@ function alongAxis(
  * canvas point (x, y).
  */
 export function beginDrag(
-  shape: GizmoShape,
+  shape: JointShape,
   grab: THREE.Vector3,
   x: number,
   y: number,
@@ -520,7 +317,15 @@ export function beginDrag(
     if (screen === null || moved === null) return new THREE.Vector2();
     return moved.sub(screen).divideScalar(step);
   };
-  const small = Math.max(shape.radius, 1e-6) * 1e-3;
+  // A step small enough to be linear on screen, large enough to be exact in floats.
+  const small =
+    1e-4 *
+    Math.max(
+      grab.distanceTo(
+        new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld),
+      ),
+      1e-6,
+    );
 
   if (shape.kind === "revolute") {
     const radial = flatten(grab.clone().sub(shape.center), shape.axis);
@@ -613,19 +418,19 @@ export function dragValue(
 }
 
 // =============================================================================
-// The controller: drawing, hover, pointer and keys
+// The controller: selection, the handle, pointer and keys
 // =============================================================================
 
 /** What {@link JointGizmoController} needs from the viewer. */
 export interface JointGizmoHost {
   readonly canvas: HTMLCanvasElement;
   camera(): THREE.Camera;
-  /** The scene to draw into; null before a model. */
-  scene(): THREE.Scene | null;
-  /** The model's bounding-sphere radius, to size the gizmos. */
-  modelRadius(): number;
   /** The parts at `paths` as drawn now; null when none is in the model. */
   extentOf(paths: string[]): JointExtent | null;
+  /** The world matrix of the first part at `paths` (it moves with the joint); null when none. */
+  frameOf(paths: string[]): THREE.Matrix4 | null;
+  /** Light the parts at `paths` (the selected joint's), or none. */
+  highlightParts(paths: string[] | null): void;
   /** The visible part (leaf path) under a client point, and the point on it if the GPU says. */
   pickPart(
     clientX: number,
@@ -639,62 +444,86 @@ export interface JointGizmoHost {
   render(): void;
 }
 
+/** The selected joint, and where its handle stands: in the frame of its first part, so it moves with it. */
+interface Selection {
+  name: string;
+  /** The clicked point in the part's frame; null: the middle of the joint's parts. */
+  local: THREE.Vector3 | null;
+}
+
 /**
- * The gizmos and the drag interaction while a host has set gizmos. Listens on
- * the canvas's parent in the capture phase, so a press it takes (on a gizmo or
- * a part a joint moves) never reaches the camera controls or the picking;
- * other presses pass untouched. During a drag it follows the pointer on
+ * A left press the controller took (on the handle or a jointed part) or
+ * watches (anywhere else, to deselect on a click). Below
+ * {@link DRAG_THRESHOLD_PX} of travel it is a click; past it, a drag of
+ * `driven`, with the camera frozen at the press.
+ */
+interface Press {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  /** The joint a drag drives; null: a press on a fixed part or the background (a click deselects). */
+  driven: string | null;
+  /** What a click selects; undefined: leave the selection as it is (a press on the handle). */
+  select: Selection | null | undefined;
+  grab: THREE.Vector3 | null;
+  camera: THREE.Camera;
+  size: ScreenSize;
+  drag: JointDrag | null;
+}
+
+/**
+ * The selection, the handle and the drag interaction while a host has set
+ * joints. Listens on the canvas's parent in the capture phase, so a press it
+ * takes (on a part a joint moves) never reaches the camera controls or the
+ * picking; other presses pass untouched. The handle takes its own presses
+ * (it lies over the canvas). During a press it follows the pointer on
  * `window` (also outside the canvas) and takes Escape.
  */
 export class JointGizmoController {
   private readonly host: JointGizmoHost;
   private gizmos: JointGizmo[] = [];
-  private shapes: GizmoShape[] = [];
   private callbacks: JointGizmoCallbacks | null = null;
-  private readonly group = new THREE.Group();
-  /** The joint whose gizmo is highlighted: hovered (gizmo or part) or dragged. */
-  private hovered: string | null = null;
-  private drag: { joint: JointDrag; pointerId: number } | null = null;
-  private readonly tooltip: HTMLDivElement;
+  private readonly handle: JointHandle;
+  private selected: Selection | null = null;
+  /** The pointer is on the handle. */
+  private hot = false;
+  private press: Press | null = null;
+  private blockedNow = false;
+  private suspended = false;
   private hoverQueued = false;
   private lastPointer: { x: number; y: number; inside: boolean } = {
     x: 0,
     y: 0,
     inside: false,
   };
-  private suspended = false;
   private readonly listenOn: HTMLElement;
 
   constructor(host: JointGizmoHost) {
     this.host = host;
-    this.group.name = "jointGizmos";
     this.listenOn = host.canvas.parentElement ?? host.canvas;
-    this.tooltip = document.createElement("div");
-    this.tooltip.className = "tcv_joint_tooltip";
-    Object.assign(this.tooltip.style, {
-      position: "absolute",
-      display: "none",
-      pointerEvents: "none",
-      zIndex: "30",
-      padding: "2px 6px",
-      borderRadius: "4px",
-      background: "rgba(30, 30, 30, 0.85)",
-      color: "#fff",
-      font: "12px system-ui, sans-serif",
-      whiteSpace: "nowrap",
+    this.handle = new JointHandle(this.listenOn, host.canvas, {
+      pressed: (event, grab) => this.onHandlePressed(event, grab),
+      hovered: (on) => {
+        this.hot = on;
+        this.layout();
+      },
     });
-    this.listenOn.appendChild(this.tooltip);
     this.listenOn.addEventListener("pointerdown", this.onPointerDown, true);
     host.canvas.addEventListener("pointermove", this.onHoverMove);
     host.canvas.addEventListener("pointerleave", this.onHoverLeave);
   }
 
-  /** Take the gizmos as the host draws them now; keep the callbacks unless new ones are given. */
+  /** Take the joints as the host draws them now; keep the callbacks unless new ones are given. */
   set(gizmos: JointGizmo[], callbacks?: JointGizmoCallbacks): void {
     this.gizmos = gizmos;
     if (callbacks !== undefined) this.callbacks = callbacks;
-    this.rebuild();
-    if (this.drag !== null) this.showTooltip(this.drag.joint.shape.name);
+    if (
+      this.selected !== null &&
+      this.gizmoNamed(this.selected.name) === null
+    ) {
+      this.select(null);
+    }
+    this.layout();
     this.host.render();
   }
 
@@ -702,118 +531,133 @@ export class JointGizmoController {
     return this.gizmos;
   }
 
-  /** Where each gizmo's value mark and the middle of its parts are, in client coordinates. */
+  get selectedName(): string | null {
+    return this.selected?.name ?? null;
+  }
+
+  /** Select the joint `name` (its handle at the middle of its parts), or none. */
+  selectJoint(name: string | null): void {
+    this.select(
+      name !== null && this.gizmoNamed(name) !== null
+        ? { name, local: null }
+        : null,
+    );
+  }
+
+  /** Where each joint's handle (if selected) and the middle of its parts are, in client coordinates. */
   handles(): JointGizmoHandle[] {
     const rect = this.host.canvas.getBoundingClientRect();
     const size = { width: rect.width, height: rect.height };
     const camera = this.host.camera();
     camera.updateMatrixWorld();
-    const client = (point: THREE.Vector3): [number, number] | null => {
-      const on = toScreen(point, camera, size);
-      return on === null ? null : [rect.left + on.x, rect.top + on.y];
-    };
-    return this.shapes.map((shape, i) => {
-      const extent = this.host.extentOf(this.gizmos[i].parts);
-      const mark =
-        shape.kind === "revolute" ? ringPoint(shape, 0) : shape.center;
+    this.layout();
+    const press = this.handle.pressPoint;
+    return this.gizmos.map((gizmo) => {
+      const extent = this.host.extentOf(gizmo.parts);
+      const on = extent === null ? null : toScreen(extent.anchor, camera, size);
+      const selected = gizmo.name === this.selected?.name;
       return {
-        name: shape.name,
-        handle: shape.handle ? client(mark) : null,
-        anchor: extent === null ? null : client(extent.anchor),
+        name: gizmo.name,
+        selected,
+        handle:
+          selected && press !== null
+            ? [rect.left + press.x, rect.top + press.y]
+            : null,
+        anchor: on === null ? null : [rect.left + on.x, rect.top + on.y],
       };
     });
   }
 
   /**
-   * Before every frame: hide the gizmos and give picking back while dragging
-   * is blocked (explode, an animation, a move loop, Studio), and the reverse
-   * when it ends. A drag under way when it starts ends.
+   * Before every frame: while dragging is blocked (explode, an animation, a
+   * move loop, Studio), hide the handle and the lit parts and give picking
+   * back, and the reverse when it ends; a drag under way when it starts
+   * ends. Otherwise follow the camera with the handle.
    */
   beforeRender(): void {
     const blocked = this.host.blocked() !== null;
-    this.group.visible = !blocked;
-    if (blocked && this.drag !== null) this.endDrag(false);
-    if (blocked) this.hideTooltip();
+    if (blocked !== this.blockedNow) {
+      this.blockedNow = blocked;
+      if (blocked && this.press !== null) this.endPress(false);
+      this.highlight();
+    }
     this.setSuspended(!blocked);
-    const scene = this.host.scene();
-    if (scene !== null && this.group.parent !== scene) scene.add(this.group);
+    this.layout();
   }
 
-  /** Remove the gizmos and listeners and give picking back; a drag under way ends (not cancelled). */
+  /** Remove the handle and listeners, unlight the parts and give picking back; a drag under way ends (not cancelled). */
   dispose(): void {
-    if (this.drag !== null) this.endDrag(false);
+    if (this.press !== null) this.endPress(false);
     this.listenOn.removeEventListener("pointerdown", this.onPointerDown, true);
     this.host.canvas.removeEventListener("pointermove", this.onHoverMove);
     this.host.canvas.removeEventListener("pointerleave", this.onHoverLeave);
-    this.clearLines();
-    this.group.removeFromParent();
-    this.tooltip.remove();
+    this.handle.dispose();
+    this.host.highlightParts(null);
     this.host.canvas.style.cursor = "";
     this.setSuspended(false);
   }
 
   // ---------------------------------------------------------------------------
-  // Drawing
+  // Selection and the handle
   // ---------------------------------------------------------------------------
 
-  private rebuild(): void {
-    this.clearLines();
-    const radius = this.host.modelRadius();
-    this.shapes = this.gizmos.map((gizmo) =>
-      gizmoShape(gizmo, this.host.extentOf(gizmo.parts), radius),
-    );
-    for (const shape of this.shapes) {
-      if (!shape.handle) continue;
-      const lit = shape.name === this.hovered;
-      const lines = gizmoLines(shape);
-      const extra = lit ? HOVER_EXTRA_PX : 0;
-      const color = lit ? GIZMO_HOVER_COLOR : GIZMO_COLOR;
-      for (const [segments, width, opacity] of [
-        [lines.thin, RING_PX, 0.4],
-        [lines.range, RANGE_PX, 0.9],
-        [lines.mark, MARK_PX, 1],
-      ] as const) {
-        if (segments.length === 0) continue;
-        const geometry = new LineSegmentsGeometry();
-        geometry.setPositions(new Float32Array(segments));
-        // Drawn over the model: a ring passes through the parts it turns,
-        // and a gizmo half hidden in them is hard to grab.
-        const line = new LineSegments2(
-          geometry,
-          new LineMaterial({
-            color,
-            linewidth: width + extra,
-            transparent: true,
-            // Hovered, brighter, but the range still stands out from the full turn.
-            opacity: lit ? Math.min(1, opacity + 0.25) : opacity,
-            depthTest: false,
-            depthWrite: false,
-          }),
-        );
-        line.name = `jointGizmo:${shape.name}`;
-        line.renderOrder = RENDER_ORDER;
-        line.frustumCulled = false;
-        this.group.add(line);
-      }
-    }
-    const scene = this.host.scene();
-    if (scene !== null && this.group.parent !== scene) scene.add(this.group);
+  private gizmoNamed(name: string): JointGizmo | null {
+    return this.gizmos.find((gizmo) => gizmo.name === name) ?? null;
   }
 
-  private clearLines(): void {
-    for (const child of [...this.group.children]) {
-      const line = child as LineSegments2;
-      line.geometry.dispose();
-      (line.material as THREE.Material).dispose();
-      child.removeFromParent();
-    }
-  }
-
-  private setHovered(name: string | null): void {
-    if (name === this.hovered) return;
-    this.hovered = name;
-    this.rebuild();
+  private select(selection: Selection | null): void {
+    const before = this.selected?.name ?? null;
+    this.selected = selection;
+    this.highlight();
+    this.layout();
     this.host.render();
+    const after = selection?.name ?? null;
+    if (after !== before) this.callbacks?.onSelect?.(after);
+  }
+
+  private highlight(): void {
+    const gizmo =
+      this.selected === null ? null : this.gizmoNamed(this.selected.name);
+    this.host.highlightParts(
+      gizmo === null || this.blockedNow ? null : gizmo.parts,
+    );
+  }
+
+  /** The world point the selected joint's handle stands on now. */
+  private anchorOf(gizmo: JointGizmo, selection: Selection): THREE.Vector3 {
+    if (selection.local !== null) {
+      const frame = this.host.frameOf(gizmo.parts);
+      if (frame !== null) return selection.local.clone().applyMatrix4(frame);
+    }
+    const extent = this.host.extentOf(gizmo.parts);
+    return (
+      extent?.anchor.clone() ??
+      new THREE.Vector3(...(gizmo.origin ?? [0, 0, 0]))
+    );
+  }
+
+  /** Draw the selected joint's handle for the camera now, or hide it. */
+  private layout(): void {
+    const gizmo =
+      this.selected === null ? null : this.gizmoNamed(this.selected.name);
+    if (
+      gizmo === null ||
+      this.selected === null ||
+      gizmo.handle === false ||
+      this.blockedNow
+    ) {
+      this.handle.hide();
+      return;
+    }
+    const shape = jointShape(gizmo, this.anchorOf(gizmo, this.selected));
+    const unit = gizmo.kind === "prismatic" ? " mm" : "°";
+    const value = Number(gizmo.value.toFixed(1)) || 0;
+    this.handle.layout(
+      shape,
+      this.host.camera(),
+      `${gizmo.name} ${value}${unit}`,
+      this.hot || this.press?.drag != null,
+    );
   }
 
   private setSuspended(flag: boolean): void {
@@ -822,77 +666,57 @@ export class JointGizmoController {
     this.host.suspendPicking(flag);
   }
 
-  private showTooltip(name: string): void {
-    const gizmo = this.gizmos.find((entry) => entry.name === name);
-    if (gizmo === undefined) return this.hideTooltip();
-    const unit = gizmo.kind === "prismatic" ? " mm" : "°";
-    const value = Number(gizmo.value.toFixed(1)) || 0;
-    this.tooltip.textContent = `${gizmo.name} ${value}${unit}`;
-    const rect = this.host.canvas.getBoundingClientRect();
-    const parent = this.listenOn.getBoundingClientRect();
-    this.tooltip.style.left = `${this.lastPointer.x - parent.left + 14}px`;
-    this.tooltip.style.top = `${this.lastPointer.y - parent.top + 16}px`;
-    this.tooltip.style.display = rect.width > 0 ? "block" : "none";
-  }
-
-  private hideTooltip(): void {
-    this.tooltip.style.display = "none";
-  }
-
   // ---------------------------------------------------------------------------
   // What is under the pointer
   // ---------------------------------------------------------------------------
 
   /**
-   * The joint a press at a client point would drive, and the grabbed world
-   * point: a gizmo first (it is drawn over the parts), else the deepest
-   * joint whose parts contain the visible part there (the longest path of
-   * any joint's parts that is the part's path or one of its groups). Null
-   * over a fixed part or the background.
+   * The joint whose parts hold the visible part at a client point (the
+   * deepest: the longest of any joint's paths that is the part's path or one
+   * of its groups), and the world point there. Null over a fixed part or the
+   * background.
    */
-  private targetAt(
+  private jointAt(
     clientX: number,
     clientY: number,
-  ): { shape: GizmoShape; point: THREE.Vector3 } | null {
+  ): { gizmo: JointGizmo; point: THREE.Vector3 } | null {
     const rect = this.host.canvas.getBoundingClientRect();
     const x = clientX - rect.left;
     const y = clientY - rect.top;
     if (x < 0 || y < 0 || x > rect.width || y > rect.height) return null;
-    const size = { width: rect.width, height: rect.height };
-    const camera = this.host.camera();
-    camera.updateMatrixWorld();
-    const onGizmo = pickGizmo(this.shapes, x, y, camera, size);
-    if (onGizmo !== null) return onGizmo;
-
     const part = this.host.pickPart(clientX, clientY);
     if (part === null) return null;
-    let found: { index: number; depth: number } | null = null;
-    this.gizmos.forEach((gizmo, index) => {
+    let found: JointGizmo | null = null;
+    let depth = -1;
+    for (const gizmo of this.gizmos) {
       for (const path of gizmo.parts) {
         const inside = part.path === path || part.path.startsWith(`${path}/`);
-        if (inside && (found === null || path.length > found.depth)) {
-          found = { index, depth: path.length };
+        if (inside && path.length > depth) {
+          found = gizmo;
+          depth = path.length;
         }
       }
-    });
+    }
     if (found === null) return null;
-    const shape = this.shapes[(found as { index: number }).index];
     // Without a point from the GPU: where the ray passes the parts' middle.
     let point = part.point;
     if (point === null) {
-      const extent = this.host.extentOf(
-        this.gizmos[(found as { index: number }).index].parts,
+      const camera = this.host.camera();
+      camera.updateMatrixWorld();
+      const middle =
+        this.host.extentOf(found.parts)?.anchor ??
+        new THREE.Vector3(...(found.origin ?? [0, 0, 0]));
+      point = rayAt(x, y, camera, rect).closestPointToPoint(
+        middle,
+        new THREE.Vector3(),
       );
-      const middle = extent?.anchor ?? shape.center;
-      const ray = rayAt(x, y, camera, size);
-      point = ray.closestPointToPoint(middle, new THREE.Vector3());
     }
-    return { shape, point };
+    return { gizmo: found, point };
   }
 
   private onHoverMove = (event: PointerEvent): void => {
     this.lastPointer = { x: event.clientX, y: event.clientY, inside: true };
-    if (this.drag !== null || event.buttons !== 0 || this.hoverQueued) return;
+    if (this.press !== null || event.buttons !== 0 || this.hoverQueued) return;
     this.hoverQueued = true;
     requestAnimationFrame(() => {
       this.hoverQueued = false;
@@ -902,104 +726,185 @@ export class JointGizmoController {
 
   private onHoverLeave = (): void => {
     this.lastPointer.inside = false;
-    if (this.drag !== null) return;
-    this.updateHover();
+    if (this.press === null) this.updateHover();
   };
 
+  /** Over a part a joint moves, the cursor says it can be grabbed. */
   private updateHover(): void {
-    if (this.drag !== null) return;
-    const target =
-      this.lastPointer.inside && this.host.blocked() === null
-        ? this.targetAt(this.lastPointer.x, this.lastPointer.y)
-        : null;
-    this.host.canvas.style.cursor = target === null ? "" : "grab";
-    if (target === null) this.hideTooltip();
-    else this.showTooltip(target.shape.name);
-    this.setHovered(target?.shape.name ?? null);
+    if (this.press !== null) return;
+    const over =
+      this.lastPointer.inside &&
+      !this.blockedNow &&
+      this.jointAt(this.lastPointer.x, this.lastPointer.y) !== null;
+    this.host.canvas.style.cursor = over ? "grab" : "";
   }
 
   // ---------------------------------------------------------------------------
-  // Dragging
+  // Presses: click to select, drag to move
   // ---------------------------------------------------------------------------
 
   private onPointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0 || this.drag !== null) return;
+    if (event.button !== 0 || this.press !== null) return;
+    if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey)
+      return;
     if (event.target !== this.host.canvas) return;
-    if (this.host.blocked() !== null || this.callbacks === null) return;
-    const target = this.targetAt(event.clientX, event.clientY);
-    if (target === null) return; // the camera controls take it
+    if (
+      this.blockedNow ||
+      this.host.blocked() !== null ||
+      this.callbacks === null
+    ) {
+      return;
+    }
+    const target = this.jointAt(event.clientX, event.clientY);
+    if (target === null) {
+      // Not ours: the camera controls take it. A click (no drag) here
+      // deselects, so watch it without taking it.
+      if (this.selected !== null) this.startPress(event, null, null, null);
+      return;
+    }
     // Ours: neither the controls nor the picking see this press, and no
     // mousedown follows it (which the select tools listen to).
     event.preventDefault();
     event.stopPropagation();
-    const rect = this.host.canvas.getBoundingClientRect();
-    this.lastPointer = { x: event.clientX, y: event.clientY, inside: true };
-    this.drag = {
-      joint: beginDrag(
-        target.shape,
-        target.point,
-        event.clientX - rect.left,
-        event.clientY - rect.top,
-        this.host.camera(),
-        { width: rect.width, height: rect.height },
-      ),
-      pointerId: event.pointerId,
-    };
-    window.addEventListener("pointermove", this.onDragMove, true);
-    window.addEventListener("pointerup", this.onDragUp, true);
-    window.addEventListener("pointercancel", this.onDragUp, true);
-    window.addEventListener("keydown", this.onDragKey, true);
-    this.host.canvas.style.cursor = "grabbing";
-    this.setHovered(target.shape.name);
-    this.showTooltip(target.shape.name);
-    this.callbacks.onDragStart?.(target.shape.name);
+    // A follower's part selects its leader, whose handle is the one to use.
+    const shown = this.gizmoNamed(target.gizmo.leader ?? target.gizmo.name);
+    let select: Selection | null = null;
+    if (shown !== null) {
+      const frame =
+        shown === target.gizmo ? this.host.frameOf(shown.parts) : null;
+      select = {
+        name: shown.name,
+        local:
+          frame === null
+            ? null
+            : target.point.clone().applyMatrix4(frame.clone().invert()),
+      };
+    }
+    this.startPress(event, target.gizmo.name, target.point, select);
   };
 
-  private onDragMove = (event: PointerEvent): void => {
-    const drag = this.drag;
-    if (drag === null || event.pointerId !== drag.pointerId) return;
-    event.stopPropagation();
-    this.lastPointer = { x: event.clientX, y: event.clientY, inside: true };
+  private onHandlePressed(event: PointerEvent, grab: THREE.Vector3): void {
+    if (
+      this.press !== null ||
+      this.selected === null ||
+      this.callbacks === null
+    )
+      return;
+    if (this.blockedNow) return;
+    this.startPress(event, this.selected.name, grab, undefined);
+  }
+
+  private startPress(
+    event: PointerEvent,
+    driven: string | null,
+    grab: THREE.Vector3 | null,
+    select: Selection | null | undefined,
+  ): void {
     const rect = this.host.canvas.getBoundingClientRect();
     const camera = this.host.camera();
     camera.updateMatrixWorld();
+    this.press = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      driven,
+      select,
+      grab,
+      camera: freezeCamera(camera),
+      size: { width: rect.width, height: rect.height },
+      drag: null,
+    };
+    this.lastPointer = { x: event.clientX, y: event.clientY, inside: true };
+    window.addEventListener("pointermove", this.onPressMove, true);
+    window.addEventListener("pointerup", this.onPressUp, true);
+    window.addEventListener("pointercancel", this.onPressCancel, true);
+    if (driven !== null)
+      window.addEventListener("keydown", this.onPressKey, true);
+  }
+
+  private onPressMove = (event: PointerEvent): void => {
+    const press = this.press;
+    if (press === null || event.pointerId !== press.pointerId) return;
+    if (press.driven === null) return; // the controls' press: only watched
+    event.stopPropagation();
+    this.lastPointer = { x: event.clientX, y: event.clientY, inside: true };
+    const rect = this.host.canvas.getBoundingClientRect();
+    if (press.drag === null) {
+      const travel = Math.hypot(
+        event.clientX - press.startX,
+        event.clientY - press.startY,
+      );
+      if (travel < DRAG_THRESHOLD_PX) return;
+      const gizmo = this.gizmoNamed(press.driven);
+      if (gizmo === null || press.grab === null) return this.endPress(false);
+      // The drag starts where the press was, so nothing jumps by the threshold.
+      press.drag = beginDrag(
+        jointShape(gizmo, press.grab),
+        press.grab,
+        press.startX - rect.left,
+        press.startY - rect.top,
+        press.camera,
+        press.size,
+      );
+      if (press.select !== undefined) this.select(press.select);
+      this.host.canvas.style.cursor = "grabbing";
+      this.callbacks?.onDragStart?.(press.driven);
+    }
     const value = dragValue(
-      drag.joint,
+      press.drag,
       event.clientX - rect.left,
       event.clientY - rect.top,
-      camera,
-      { width: rect.width, height: rect.height },
+      press.camera,
+      press.size,
     );
-    this.callbacks?.onDrag(drag.joint.shape.name, value);
-    this.showTooltip(drag.joint.shape.name);
+    this.callbacks?.onDrag(press.driven, value);
+    this.layout();
   };
 
-  private onDragUp = (event: PointerEvent): void => {
-    if (this.drag === null || event.pointerId !== this.drag.pointerId) return;
-    event.stopPropagation();
-    this.endDrag(false);
+  private onPressUp = (event: PointerEvent): void => {
+    const press = this.press;
+    if (press === null || event.pointerId !== press.pointerId) return;
+    const travel = Math.hypot(
+      event.clientX - press.startX,
+      event.clientY - press.startY,
+    );
+    if (press.driven !== null) event.stopPropagation();
+    if (press.drag === null && travel < DRAG_THRESHOLD_PX) {
+      // A click: select what was clicked (nothing, off the joints).
+      if (press.select !== undefined) this.select(press.select);
+    }
+    this.endPress(false);
   };
 
-  private onDragKey = (event: KeyboardEvent): void => {
-    if (event.key !== "Escape" || this.drag === null) return;
+  private onPressCancel = (event: PointerEvent): void => {
+    if (this.press !== null && event.pointerId === this.press.pointerId) {
+      this.endPress(false);
+    }
+  };
+
+  private onPressKey = (event: KeyboardEvent): void => {
+    if (event.key !== "Escape" || this.press?.drag == null) return;
     // Not the viewer's Escape (stop the animation, clear the selection).
     event.preventDefault();
     event.stopPropagation();
-    this.endDrag(true);
+    this.endPress(true);
   };
 
-  /** End the drag; `cancelled` asks the host for the value from before it first. */
-  private endDrag(cancelled: boolean): void {
-    const drag = this.drag;
-    if (drag === null) return;
-    this.drag = null;
-    window.removeEventListener("pointermove", this.onDragMove, true);
-    window.removeEventListener("pointerup", this.onDragUp, true);
-    window.removeEventListener("pointercancel", this.onDragUp, true);
-    window.removeEventListener("keydown", this.onDragKey, true);
-    const name = drag.joint.shape.name;
-    if (cancelled) this.callbacks?.onDrag(name, drag.joint.startValue);
-    this.callbacks?.onDragEnd?.(name, cancelled);
+  /** End the press; a drag under way ends, `cancelled` asking the host for the value from before it first. */
+  private endPress(cancelled: boolean): void {
+    const press = this.press;
+    if (press === null) return;
+    this.press = null;
+    window.removeEventListener("pointermove", this.onPressMove, true);
+    window.removeEventListener("pointerup", this.onPressUp, true);
+    window.removeEventListener("pointercancel", this.onPressCancel, true);
+    window.removeEventListener("keydown", this.onPressKey, true);
+    if (press.drag !== null && press.driven !== null) {
+      if (cancelled)
+        this.callbacks?.onDrag(press.driven, press.drag.startValue);
+      this.callbacks?.onDragEnd?.(press.driven, cancelled);
+    }
     this.updateHover();
+    this.layout();
   }
 }

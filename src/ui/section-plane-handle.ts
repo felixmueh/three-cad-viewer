@@ -14,20 +14,21 @@
  */
 import * as THREE from "three";
 import { worldPerPixel } from "../rendering/clip-style.js";
+import {
+  ARROW_LENGTH,
+  ArrowGlyph,
+  BASE_HIT_RADIUS as BASE_RADIUS,
+  DRAG_THRESHOLD_PX,
+  HANDLE_COLOR,
+  HANDLE_COLOR_HOT,
+  MIN_ARROW_LENGTH,
+  freezeCamera,
+  svg,
+} from "./viewport-handle.js";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
+export { DRAG_THRESHOLD_PX };
 
-/** Pointer travel (CSS px) that turns a press into a drag. */
-export const DRAG_THRESHOLD_PX = 5;
-/** Radius of the base's hit area (CSS px). */
-const BASE_RADIUS = 13;
-/** Longest and shortest arrow (CSS px); near a viewport edge the shaft shortens. */
-const ARROW_LENGTH = 94;
-const MIN_ARROW_LENGTH = 26;
 const EDGE_MARGIN = 10;
-/** Amber, the color of Mayo's section handles. */
-const HANDLE_COLOR = "rgb(226, 173, 65)";
-const HANDLE_COLOR_HOT = "rgb(240, 200, 110)";
 
 export interface HandleEvents {
   /** The handle was pressed: make its plane the selected one. */
@@ -61,28 +62,6 @@ interface Drag {
   unitsPerPixel: number;
 }
 
-function svg<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attributes: Record<string, string | number>,
-): SVGElementTagNameMap[K] {
-  const element = document.createElementNS(SVG_NS, tag);
-  for (const [key, value] of Object.entries(attributes)) {
-    element.setAttribute(key, String(value));
-  }
-  return element;
-}
-
-/** A camera that no longer follows the live one (for the duration of a drag). */
-function freezeCamera(camera: THREE.Camera): THREE.Camera {
-  const frozen = camera.clone();
-  frozen.matrixWorld.copy(camera.matrixWorld);
-  frozen.matrixWorldInverse.copy(camera.matrixWorldInverse);
-  frozen.projectionMatrix.copy(camera.projectionMatrix);
-  frozen.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
-  frozen.matrixAutoUpdate = false;
-  return frozen;
-}
-
 function cameraDirection(camera: THREE.Camera): THREE.Vector3 {
   const e = camera.matrixWorld.elements;
   return new THREE.Vector3(-e[8], -e[9], -e[10]).normalize();
@@ -97,15 +76,7 @@ export class SectionPlaneHandle {
   private readonly canvas: HTMLCanvasElement;
   private readonly getCamera: () => THREE.Camera | null;
   private readonly events: HandleEvents;
-  private readonly shaftHalo: SVGLineElement;
-  private readonly footHalo: SVGLineElement;
-  private readonly baseHalo: SVGCircleElement;
-  private readonly shaft: SVGLineElement;
-  private readonly foot: SVGLineElement;
-  private readonly base: SVGCircleElement;
-  private readonly tip: SVGPolygonElement;
-  private readonly arrowHit: SVGLineElement;
-  private readonly baseHit: SVGCircleElement;
+  private readonly arrow: ArrowGlyph;
   private readonly title: SVGTitleElement;
 
   private normal = new THREE.Vector3(0, 0, 1);
@@ -130,48 +101,9 @@ export class SectionPlaneHandle {
     this.events = events;
     this.group = svg("g", { class: "tcv_section_handle" });
     this.title = svg("title", {});
-    // A fine white halo keeps the thin lines readable on the model and the
-    // background alike.
-    const halo = {
-      stroke: "rgba(255,255,255,0.86)",
-      "stroke-width": 3,
-      "stroke-linecap": "round",
-      fill: "none",
-    };
-    this.shaftHalo = svg("line", halo);
-    this.footHalo = svg("line", halo);
-    this.baseHalo = svg("circle", { ...halo, r: 6.5 });
-    const line = { "stroke-width": 1.25, "stroke-linecap": "round" };
-    this.shaft = svg("line", line);
-    this.foot = svg("line", line);
-    this.base = svg("circle", { ...line, r: 6.5 });
-    this.tip = svg("polygon", { stroke: "white", "stroke-width": 0.8 });
-    // Invisible but hit-testable: only the handle itself takes the pointer, the
-    // rest of the viewport stays free for picking and navigation.
-    this.arrowHit = svg("line", {
-      class: "tcv_section_handle_arrow",
-      stroke: "transparent",
-      "stroke-width": 12,
-      "stroke-linecap": "round",
-    });
-    this.baseHit = svg("circle", {
-      class: "tcv_section_handle_base",
-      r: BASE_RADIUS,
-      fill: "transparent",
-    });
-    this.group.append(
-      this.title,
-      this.shaftHalo,
-      this.footHalo,
-      this.baseHalo,
-      this.shaft,
-      this.foot,
-      this.base,
-      this.tip,
-      this.arrowHit,
-      this.baseHit,
-    );
-    const targets: SVGElement[] = [this.arrowHit, this.baseHit];
+    this.group.append(this.title);
+    this.arrow = new ArrowGlyph(this.group, "tcv_section_handle");
+    const targets: SVGElement[] = [this.arrow.arrowHit, this.arrow.baseHit];
     for (const target of targets) {
       target.addEventListener("pointerdown", this.onPointerDown);
       target.addEventListener("pointermove", this.onPointerMove);
@@ -301,45 +233,11 @@ export class SectionPlaneHandle {
   }
 
   private paint(): void {
-    const color = this.hovered || this.drag ? HANDLE_COLOR_HOT : HANDLE_COLOR;
-    const d = this.direction;
-    const side = { x: -d.y, y: d.x };
-    const L = this.arrowLength;
-    const setLine = (
-      el: SVGLineElement,
-      x1: number,
-      y1: number,
-      x2: number,
-      y2: number,
-    ) => {
-      el.setAttribute("x1", x1.toFixed(2));
-      el.setAttribute("y1", y1.toFixed(2));
-      el.setAttribute("x2", x2.toFixed(2));
-      el.setAttribute("y2", y2.toFixed(2));
-    };
-    for (const el of [this.shaftHalo, this.shaft]) {
-      setLine(el, d.x * 13, d.y * 13, d.x * (L - 11), d.y * (L - 11));
-    }
-    setLine(this.arrowHit, d.x * 13, d.y * 13, d.x * L, d.y * L);
-    for (const el of [this.footHalo, this.foot]) {
-      setLine(el, -side.x * 11, -side.y * 11, side.x * 11, side.y * 11);
-    }
-    const tip = [
-      [d.x * L, d.y * L],
-      [d.x * (L - 13) + side.x * 4.5, d.y * (L - 13) + side.y * 4.5],
-      [d.x * (L - 13) - side.x * 4.5, d.y * (L - 13) - side.y * 4.5],
-    ];
-    this.tip.setAttribute(
-      "points",
-      tip.map((p) => p.map((v) => v.toFixed(2)).join(",")).join(" "),
-    );
-    this.tip.setAttribute("fill", color);
-    for (const el of [this.shaft, this.foot, this.base]) {
-      el.setAttribute("stroke", color);
-    }
-    this.base.setAttribute(
-      "fill",
-      this.selected ? "rgba(226, 173, 65, 0.35)" : "transparent",
+    this.arrow.paint(
+      this.direction,
+      this.arrowLength,
+      this.hovered || this.drag ? HANDLE_COLOR_HOT : HANDLE_COLOR,
+      this.selected,
     );
   }
 
@@ -380,7 +278,7 @@ export class SectionPlaneHandle {
     const unitsPerPixel = worldPerPixel(frozen, this.anchor, rect.height);
     const drag: Drag = {
       pointerId: e.pointerId,
-      base: e.currentTarget === this.baseHit,
+      base: e.currentTarget === this.arrow.baseHit,
       moved: false,
       cancelled: false,
       startX: e.clientX,
@@ -476,7 +374,7 @@ export class SectionPlaneHandle {
     if (!committed) this.cancelDrag();
     this.drag = null;
     window.removeEventListener("keydown", this.onKeyDown, true);
-    for (const target of [this.arrowHit, this.baseHit]) {
+    for (const target of [this.arrow.arrowHit, this.arrow.baseHit]) {
       if (target.hasPointerCapture(drag.pointerId)) {
         target.releasePointerCapture(drag.pointerId);
       }

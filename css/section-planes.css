@@ -99,3 +99,16 @@
   pointer-events: none;
   white-space: nowrap;
 }
+
+/* The selected joint's handle (src/ui/joint-handle.ts), in the same look. */
+.tcv_joint_handle_arrow,
+.tcv_joint_handle_base,
+.tcv_joint_handle_arc {
+  pointer-events: all;
+  cursor: grab;
+}
+
+.tcv_joint_label {
+  pointer-events: none;
+  user-select: none;
+}

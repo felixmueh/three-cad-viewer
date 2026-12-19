@@ -522,15 +522,24 @@ export class HighlightController {
    * shapes — so every tree row highlights something.
    */
   setHoverPath(prefix: string | null): void {
-    if (prefix == null) {
+    this.setHoverPaths(prefix == null ? [] : [prefix]);
+  }
+
+  /**
+   * HOVER the components at or below any of the tree paths `prefixes`, as
+   * {@link setHoverPath} does for one; `[]` clears hover. The parts a selected
+   * joint moves are lit this way (joint-gizmos.ts).
+   */
+  setHoverPaths(prefixes: string[]): void {
+    if (prefixes.length === 0) {
       this._applyHover("", []);
       return;
     }
-    const sub = prefix + "/";
+    const subs = prefixes.map((prefix) => prefix + "/");
     const below: ComponentInfo[] = [];
     const best = new Map<string, number>(); // leaf path -> highest topology rank
     for (const info of this.registry.entries()) {
-      if (!info.path.startsWith(sub)) continue;
+      if (!subs.some((sub) => info.path.startsWith(sub))) continue;
       below.push(info);
       const leaf = leafPath(info);
       best.set(leaf, Math.max(best.get(leaf) ?? 0, TOPO_RANK[info.topo]));
@@ -538,7 +547,7 @@ export class HighlightController {
     const ids = below
       .filter((info) => TOPO_RANK[info.topo] === best.get(leafPath(info)))
       .map((info) => info.id);
-    this._applyHover(`p${prefix}`, ids);
+    this._applyHover(`p${prefixes.join("\n")}`, ids);
   }
 
   /** Set or clear the SELECTED flag for a single component id. */
