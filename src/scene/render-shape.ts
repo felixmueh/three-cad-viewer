@@ -42,6 +42,39 @@ interface ShapeRenderConfig {
 }
 
 // =============================================================================
+// Cloning
+// =============================================================================
+
+/**
+ * A copy of the shapes tree whose typed arrays are the caller's.
+ *
+ * NestedGroup sets fields on the parts it renders (a default `loc`, a
+ * material tag), so it gets objects of its own; the geometry buffers it only
+ * reads, into BufferAttributes, which is why one decoded instance can already
+ * serve every part that references it. `structuredClone` copied those too:
+ * about 50 MB, 130 ms, on a large assembly. A buffer met twice stays one
+ * buffer, and an object met twice one object, as with `structuredClone`.
+ */
+function cloneTree<T>(value: T, seen = new Map<object, unknown>()): T {
+  if (value === null || typeof value !== "object") return value;
+  if (ArrayBuffer.isView(value)) return value;
+  const known = seen.get(value as object);
+  if (known !== undefined) return known as T;
+  if (Array.isArray(value)) {
+    const copy: unknown[] = [];
+    seen.set(value, copy);
+    for (const item of value) copy.push(cloneTree(item, seen));
+    return copy as T;
+  }
+  const copy: Record<string, unknown> = {};
+  seen.set(value as object, copy);
+  for (const [key, item] of Object.entries(value as object)) {
+    copy[key] = cloneTree(item, seen);
+  }
+  return copy as T;
+}
+
+// =============================================================================
 // ShapeRenderer Class
 // =============================================================================
 
@@ -132,7 +165,7 @@ class ShapeRenderer {
   render(shapes: Shapes): RenderResult {
     // Clone so the renderer never mutates the caller's shapes (NestedGroup
     // consumes/mutates the parts in place); this.shapes is reused across renders.
-    const processedShapes = structuredClone(shapes);
+    const processedShapes = cloneTree(shapes);
     const group = this._renderTessellatedShapes(processedShapes, true);
     const tree = this._getTree(processedShapes);
 
@@ -140,5 +173,5 @@ class ShapeRenderer {
   }
 }
 
-export { ShapeRenderer };
+export { ShapeRenderer, cloneTree };
 export type { ShapeTreeData, RenderResult, ShapeRenderConfig };

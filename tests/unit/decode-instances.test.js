@@ -7,7 +7,7 @@
  * call `resolveInstances` alone; `decodeInstancedFormat` remains the
  * composition of both halves for everyone else.
  */
-import { describe, test, expect } from "vitest";
+import { describe, test, expect, vi } from "vitest";
 import {
   isInstancedFormat,
   decodeBuffers,
@@ -139,5 +139,43 @@ describe("decodeInstancedFormat", () => {
     const shapes = decodeInstancedFormat(payload());
     expect(shapes.parts[0].shape.vertices).toBeInstanceOf(Float32Array);
     expect(shapes.parts[2].parts[0].shape.triangles).toBeInstanceOf(Uint32Array);
+  });
+});
+
+describe("base64 decoding", () => {
+  test("the native decoder and the atob fallback give the same arrays", async () => {
+    const encoded = instance(7);
+    const saved = Object.getOwnPropertyDescriptor(Uint8Array, "fromBase64");
+    // Node 22 has no native decoder: a stand-in takes its place, so the
+    // native branch runs in the test as it does in the browser.
+    const decodeWith = async (fromBase64) => {
+      if (fromBase64 === undefined) delete Uint8Array.fromBase64;
+      else Uint8Array.fromBase64 = fromBase64;
+      vi.resetModules();
+      const module = await import("../../src/utils/decode-instances.js");
+      return module.decodeBuffers([structuredClone(encoded)])[0];
+    };
+    let usedNative = false;
+    try {
+      const native = await decodeWith((b64) => {
+        usedNative = true;
+        return new Uint8Array(Buffer.from(b64, "base64"));
+      });
+      const fallback = await decodeWith(undefined);
+      expect(usedNative).toBe(true);
+      for (const key of Object.keys(native)) {
+        expect(Array.from(fallback[key])).toEqual(Array.from(native[key]));
+      }
+    } finally {
+      delete Uint8Array.fromBase64;
+      if (saved !== undefined) Object.defineProperty(Uint8Array, "fromBase64", saved);
+      vi.resetModules();
+    }
+  });
+
+  test("a decoded array owns its buffer, of exactly its size", () => {
+    const [shape] = decodeBuffers([instance(3)]);
+    expect(shape.vertices.byteOffset).toBe(0);
+    expect(shape.vertices.buffer.byteLength).toBe(shape.vertices.byteLength);
   });
 });

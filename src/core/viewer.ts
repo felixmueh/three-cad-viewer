@@ -518,6 +518,8 @@ class Viewer {
   // When true, update() is a no-op. Used to batch a run of state setters in render()
   // (e.g. the clip-plane init) into a single paint instead of one paint per setter.
   private _suppressUpdate = false;
+  // Whether a paint held back by `batchUpdates` was to notify its camera changes.
+  private _heldPaintNotifies = false;
   // Between the controls' "start" and "end" events: the pivot sphere is shown while
   // the interaction is a rotate drag around a pivot.
   private _dragActive = false;
@@ -1073,11 +1075,35 @@ class Viewer {
    * @param updateMarker - whether to update the orientation marker
    * @param notify - whether to send notification or not.
    */
+  /**
+   * Run `change` with the paints of the setters it calls held back, then paint
+   * once: for a host that follows `render` with more setters (a zoom, the
+   * theme, a resize), each of which would paint the whole scene again. The
+   * final state is the same; on a large assembly each skipped paint is tens of
+   * milliseconds. Nested calls paint once, when the outermost ends.
+   * @param change - the calls to make.
+   * @public
+   */
+  batchUpdates = <T>(change: () => T): T => {
+    const suppressed = this._suppressUpdate;
+    if (!suppressed) this._heldPaintNotifies = false;
+    this._suppressUpdate = true;
+    try {
+      return change();
+    } finally {
+      this._suppressUpdate = suppressed;
+      if (!suppressed) this.update(true, this._heldPaintNotifies);
+    }
+  };
+
   update = (updateMarker: boolean, notify: boolean = true): void => {
     if (!this.ready) return;
     // Batching guard: a run of state setters in render() suppresses their individual
     // paints; the single paint that follows the batch renders the final state once.
-    if (this._suppressUpdate) return;
+    if (this._suppressUpdate) {
+      this._heldPaintNotifies ||= notify;
+      return;
+    }
 
     // Skip painting while Studio mode is mid-async-load: composer hasn't
     // been created yet, so a fall-through to renderer.render() would paint
@@ -2179,6 +2205,7 @@ class Viewer {
     // paints — the state they set is identical regardless of paint count, and the
     // initial paint below renders the final state once (processing needsUpdate a
     // single time instead of ~6). Behavior-identical; only redundant paints removed.
+    const suppressed = this._suppressUpdate;
     this._suppressUpdate = true;
     try {
       this.setClipNormal(0, clipNormal0, clipSlider0, true);
@@ -2191,7 +2218,7 @@ class Viewer {
       );
       this.setClipPlaneHelpers(viewerOptions.clipPlaneHelpers ?? false, true);
     } finally {
-      this._suppressUpdate = false;
+      this._suppressUpdate = suppressed;
     }
 
     this.display.showReadyMessage(version, this.state.get("control"), {
