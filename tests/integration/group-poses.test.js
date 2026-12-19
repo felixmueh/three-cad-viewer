@@ -7,8 +7,9 @@
  * (the compare feature's `GroupMove`), and the viewer draws it there until the
  * poses change. Explode, the model's own animation and a move loop hold the
  * poses back while they run; a new model drops them. The collision check
- * reports pairs of parts whose faces cross now but not as built, among parts
- * posed differently from each other, and tints them red.
+ * reports pairs of parts that overlap now (deeper than a contact tolerance)
+ * but not as built, among parts posed differently from each other, and marks
+ * them: red lines where they cross, a light red tint on the parts.
  */
 import { describe, test, expect, afterEach, beforeEach, vi } from "vitest";
 import * as THREE from "three";
@@ -150,6 +151,16 @@ function drawnPoint(viewer, path, point) {
   const group = viewer.rendered.nestedGroup.groups[path];
   group.updateWorldMatrix(true, false);
   return group.localToWorld(new THREE.Vector3(...point)).toArray();
+}
+
+/** The part's own colour moved 20 % toward the collision red. */
+function tinted(own) {
+  return own.clone().lerp(new THREE.Color(0xe00000), 0.2).getHex();
+}
+
+/** The collision lines in the scene, or undefined. */
+function collisionLines(viewer) {
+  return viewer.rendered.scene.getObjectByName("collisionLines");
 }
 
 function expectNear(actual, expected) {
@@ -344,17 +355,26 @@ describe("Collision check", () => {
     expect(viewer.checkCollisions()).toEqual([]);
   });
 
-  test("a part turned into another is found and tinted, and untinted once clear", async () => {
+  test("a part turned into another is found and marked, and unmarked once clear", async () => {
     const viewer = await setupSpheres(parts());
     const arm = viewer.rendered.nestedGroup.groups[ARM];
     const own = arm.front.material.color.clone();
     viewer.setGroupPoses([turnZ(ARM, 80), turnZ(CAP, 80)]);
     expect(viewer.checkCollisions()).toEqual([[ARM, BLOCK]]);
-    expect(arm.front.material.color.getHex()).toBe(0xe00000);
+    expect(arm.front.material.color.getHex()).toBe(tinted(own));
+    // Red lines where the faces cross: a hidden and a visible copy, with
+    // segments.
+    const lines = collisionLines(viewer);
+    expect(lines.children).toHaveLength(2);
+    for (const line of lines.children) {
+      expect(line.geometry.attributes.instanceStart.count).toBeGreaterThan(0);
+      expect(line.material.color.getHex()).toBe(0xe00000);
+    }
 
     viewer.setGroupPoses([turnZ(ARM, 40), turnZ(CAP, 40)]);
     expect(viewer.checkCollisions()).toEqual([]);
     expect(arm.front.material.color.equals(own)).toBe(true);
+    expect(collisionLines(viewer)).toBeUndefined();
   });
 
   test("parts on one joint are never tested against each other", async () => {
@@ -384,10 +404,15 @@ describe("Collision check", () => {
     const own = block.front.material.color.getHex();
     expect(viewer.checkCollisions({ tint: false })).toEqual([[ARM, BLOCK]]);
     expect(block.front.material.color.getHex()).toBe(own);
+    expect(collisionLines(viewer)).toBeUndefined();
     viewer.checkCollisions();
-    expect(block.front.material.color.getHex()).toBe(0xe00000);
+    expect(block.front.material.color.getHex()).toBe(
+      tinted(new THREE.Color(own)),
+    );
+    expect(collisionLines(viewer)).toBeDefined();
     viewer.clearCollisionTint();
     expect(block.front.material.color.getHex()).toBe(own);
+    expect(collisionLines(viewer)).toBeUndefined();
   });
 
   test("a tinted part keeps its tint through a hover highlight", async () => {
@@ -395,10 +420,11 @@ describe("Collision check", () => {
     viewer.setGroupPoses([turnZ(ARM, 80)]);
     viewer.checkCollisions();
     const block = viewer.rendered.nestedGroup.groups[BLOCK];
+    const red = block.front.material.color.getHex();
     block.highlight(true);
-    expect(block.front.material.color.getHex()).not.toBe(0xe00000);
+    expect(block.front.material.color.getHex()).not.toBe(red);
     block.highlight(false);
-    expect(block.front.material.color.getHex()).toBe(0xe00000);
+    expect(block.front.material.color.getHex()).toBe(red);
   });
 
   test("held-back poses collide with nothing", async () => {
@@ -430,9 +456,9 @@ describe("Collision check", () => {
         top.map((p) => shift(`/Group/${p.name}`, [2.5, -down, 0])),
       );
     /** One check's time in ms and its pairs. */
-    const timed = () => {
+    const timed = (options) => {
       const t = performance.now();
-      const pairs = viewer.checkCollisions();
+      const pairs = viewer.checkCollisions(options);
       return [performance.now() - t, pairs.length];
     };
 
@@ -440,25 +466,310 @@ describe("Collision check", () => {
     pose(2.5);
     const [cold, nearMisses] = timed();
     expect(nearMisses).toBe(0);
-    const times = [];
-    let found = 0;
-    for (let i = 0; i <= 30; i++) {
-      pose(2 + i * 0.05);
-      const [ms, pairs] = timed();
-      times.push(ms);
-      found = pairs;
-    }
+    /** Median and max over 31 poses, and the pairs at the last. */
+    const sweep = (options) => {
+      const times = [];
+      let found = 0;
+      for (let i = 0; i <= 30; i++) {
+        pose(2 + i * 0.05);
+        const [ms, pairs] = timed(options);
+        times.push(ms);
+        found = pairs;
+      }
+      times.sort((a, b) => a - b);
+      return { median: times[15], max: times[30], found };
+    };
+    // Only the pairs, then with the marks (every crossing visited for the
+    // lines, and the lines built).
+    const bare = sweep({ tint: false });
+    const marked = sweep();
     // At 3.5 down every top sphere cuts into both its neighbours below,
     // the last one into the one it has.
-    expect(found).toBe(19 * 2 + 1);
-    times.sort((a, b) => a - b);
-    const median = times[15];
+    expect(bare.found).toBe(19 * 2 + 1);
+    expect(marked.found).toBe(19 * 2 + 1);
     // Generous bound for slow machines; the ticket quotes the measured numbers.
-    expect(median).toBeLessThan(100);
+    expect(marked.median).toBeLessThan(100);
+    const ms = (x) => x.toFixed(1);
     process.stdout.write(
-      `\n[collisions] ${triangles} triangles, 40 parts: first check ${cold.toFixed(1)} ms ` +
-        `(BVHs built), then median ${median.toFixed(1)} ms, max ${times[30].toFixed(1)} ms ` +
-        `over 31 poses; ${found} pairs at the last pose\n`,
+      `\n[collisions] ${triangles} triangles, 40 parts: first check ${ms(cold)} ms ` +
+        `(BVHs built); over 31 poses, pairs only median ${ms(bare.median)} ms, ` +
+        `max ${ms(bare.max)} ms; with marks median ${ms(marked.median)} ms, ` +
+        `max ${ms(marked.max)} ms; ${bare.found} pairs at the last pose\n`,
     );
+  });
+});
+
+// =============================================================================
+// Contact is not collision
+// =============================================================================
+
+/**
+ * The contact fixtures are built along the axes and then tilted by this: in
+ * axis-aligned coordinates a flush face lies exactly at z = 0 and stays exactly
+ * coplanar however it turns, which hides the float rounding that real models
+ * (faces at any angle) show.
+ */
+const TILT = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, -0.7, 0.3));
+
+/** A point or direction of the axis-aligned fixture, tilted. */
+function tilted(v) {
+  return new THREE.Vector3(...v).applyQuaternion(TILT).toArray();
+}
+
+/** A turn of `angle` degrees about the fixture's `axis` through `center`. */
+function turnTilted(path, angle, center, axis = [0, 0, 1]) {
+  return {
+    path,
+    center: tilted(center),
+    axis: tilted(axis),
+    angle,
+    offset: [0, 0, 0],
+  };
+}
+
+/**
+ * A leaf part from faces, each `{ vertices, normals, triangles }` with its own
+ * vertices (as ocp tessellates: flat faces carry their face normal, curved
+ * faces their surface normals), tilted by {@link TILT}.
+ */
+function meshPart(name, faces) {
+  const vertices = [];
+  const normals = [];
+  const triangles = [];
+  const tiltAll = (values) => {
+    const out = [];
+    for (let i = 0; i < values.length; i += 3) {
+      out.push(...tilted(values.slice(i, i + 3)));
+    }
+    return out;
+  };
+  for (const face of faces) {
+    const base = vertices.length / 3;
+    vertices.push(...tiltAll(face.vertices));
+    normals.push(...tiltAll(face.normals));
+    triangles.push(...face.triangles.map((v) => v + base));
+  }
+  const part = sphere(name, [0, 0, 0], 1);
+  part.shape = {
+    ...part.shape,
+    vertices,
+    normals,
+    triangles,
+    face_types: faces.map(() => 0),
+    triangles_per_face: faces.map((face) => face.triangles.length / 3),
+  };
+  return part;
+}
+
+/** An axis-aligned box from corner `min` to corner `max`, a face per side. */
+function box(name, min, max) {
+  const faces = [];
+  for (let axis = 0; axis < 3; axis++) {
+    for (const side of [0, 1]) {
+      const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
+      const corner = (cu, cv) => {
+        const p = [0, 0, 0];
+        p[axis] = side ? max[axis] : min[axis];
+        p[u] = cu ? max[u] : min[u];
+        p[v] = cv ? max[v] : min[v];
+        return p;
+      };
+      const normal = [0, 0, 0];
+      normal[axis] = side ? 1 : -1;
+      // Wound outward (counter-clockwise seen from outside).
+      const quad = side
+        ? [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)]
+        : [corner(0, 0), corner(0, 1), corner(1, 1), corner(1, 0)];
+      faces.push({
+        vertices: quad.flat(),
+        normals: [normal, normal, normal, normal].flat(),
+        triangles: [0, 1, 2, 0, 2, 3],
+      });
+    }
+  }
+  return meshPart(name, faces);
+}
+
+/**
+ * A tube along Z from `z0` to `z1` about (cx, cy): outer radius `outer`,
+ * inner radius `inner` (0 for a solid cylinder), `n` facets starting at angle
+ * `phase`. The cylinders carry radial normals, as a curved face does.
+ */
+function tube(name, [cx, cy], inner, outer, z0, z1, n = 32, phase = 0) {
+  const angle = (k) => phase + (2 * Math.PI * k) / n;
+  const ring = (r, z) =>
+    Array.from({ length: n }, (_, k) => [
+      cx + r * Math.cos(angle(k)),
+      cy + r * Math.sin(angle(k)),
+      z,
+    ]);
+  const radial = (sign) =>
+    Array.from({ length: n }, (_, k) => [
+      sign * Math.cos(angle(k)),
+      sign * Math.sin(angle(k)),
+      0,
+    ]);
+  const side = (r, sign) => {
+    const triangles = [];
+    for (let k = 0; k < n; k++) {
+      const k1 = (k + 1) % n;
+      const quad = [k, k1, n + k1, n + k];
+      if (sign < 0) quad.reverse();
+      triangles.push(quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]);
+    }
+    return {
+      vertices: [...ring(r, z0), ...ring(r, z1)].flat(),
+      normals: [...radial(sign), ...radial(sign)].flat(),
+      triangles,
+    };
+  };
+  const cap = (z, up) => {
+    const normal = [0, 0, up ? 1 : -1];
+    const triangles = [];
+    let vertices;
+    if (inner > 0) {
+      vertices = [...ring(inner, z), ...ring(outer, z)];
+      for (let k = 0; k < n; k++) {
+        const k1 = (k + 1) % n;
+        const quad = [k, n + k, n + k1, k1];
+        if (!up) quad.reverse();
+        triangles.push(quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]);
+      }
+    } else {
+      vertices = [[cx, cy, z], ...ring(outer, z)];
+      for (let k = 0; k < n; k++) {
+        const t = [0, 1 + ((k + 1) % n), 1 + k];
+        triangles.push(...(up ? t.reverse() : t));
+      }
+    }
+    return {
+      vertices: vertices.flat(),
+      normals: vertices.map(() => normal).flat(),
+      triangles,
+    };
+  };
+  const faces = [side(outer, 1), cap(z0, false), cap(z1, true)];
+  if (inner > 0) faces.push(side(inner, -1));
+  return meshPart(name, faces);
+}
+
+/** A turn of `angle` degrees about the fixture's X through `center`. */
+function turnX(path, angle, center) {
+  return turnTilted(path, angle, center, [1, 0, 0]);
+}
+
+/** A shift of the fixture by `offset`. */
+function shiftTilted(path, offset) {
+  return shift(path, tilted(offset));
+}
+
+describe("Collision check: contact is not collision", () => {
+  const PLATE = "/Group/plate";
+  const TOP = "/Group/top";
+  // Flush faces as real models have them: a float rounding apart (or into
+  // each other), as two parts placed by different transforms come out.
+  // Tested as drawn, such a pair reads as not touching as built, and as
+  // crossing once one turns.
+  const FLUSH = 1e-7;
+  // Radii a rounding apart: a float32 step at 5 is ~5e-7.
+  const ROUND = 2e-6;
+
+  test("flush faces sliding on each other are no collision", async () => {
+    // A block standing on a plate, turned about the plate's normal through
+    // the shared face.
+    const viewer = await setupSpheres([
+      box("plate", [-10, -10, -2], [10, 10, 0]),
+      box("top", [-3, -3, FLUSH], [3, 3, 4]),
+    ]);
+    for (const angle of [0.001, 1, 20, 45, 90]) {
+      viewer.setGroupPoses([turnTilted(TOP, angle, [0, 0, 0])]);
+      expect(viewer.checkCollisions()).toEqual([]);
+    }
+    // Slid along the face, off the plate's edge and back: still contact.
+    viewer.setGroupPoses([shiftTilted(TOP, [8, 3, 0])]);
+    expect(viewer.checkCollisions()).toEqual([]);
+  });
+
+  test("a washer seated on a face turns without colliding", async () => {
+    // The washer on the plate, a shaft through it standing on the plate too;
+    // the washer turns on its joint, the shaft on another.
+    const viewer = await setupSpheres([
+      box("plate", [-10, -10, -2], [10, 10, 0]),
+      tube("washer", [2, 1], 3 + ROUND, 6, FLUSH, 1, 48),
+      tube("shaft", [2, 1], 0, 3 - ROUND, -FLUSH, 8, 48),
+    ]);
+    for (const angle of [0.3, 3.75, 17, 45, 90]) {
+      viewer.setGroupPoses([
+        turnTilted("/Group/washer", angle, [2, 1, 0]),
+        turnTilted("/Group/shaft", -angle / 2, [2, 1, 0]),
+      ]);
+      expect(viewer.checkCollisions()).toEqual([]);
+    }
+  });
+
+  test("a shaft turning in a bore of its own radius is no collision", async () => {
+    // Facets of the same count and phase as built; turned by half a facet,
+    // each shaft vertex pokes out through the bore's facets by the chord sag
+    // (5 · (1 − cos(π/32)) ≈ 0.024).
+    const viewer = await setupSpheres([
+      tube("housing", [0, 0], 5, 9, 0, 6),
+      tube("shaft", [0, 0], 0, 5 - ROUND, -3, 9),
+    ]);
+    for (const angle of [180 / 32, 3, 100]) {
+      viewer.setGroupPoses([turnTilted("/Group/shaft", angle, [0, 0, 0])]);
+      expect(viewer.checkCollisions()).toEqual([]);
+    }
+  });
+
+  test("a true penetration is still found, a dip within the tolerance not", async () => {
+    // The block on the plate tipped about X through its middle: one bottom
+    // edge digs into the plate.
+    const viewer = await setupSpheres([
+      box("plate", [-10, -10, -2], [10, 10, 0]),
+      box("top", [-3, -3, 0], [3, 3, 4]),
+    ]);
+    // The model's diagonal is ~29: the tolerance is the floor, 0.05, so
+    // overlaps deeper than 0.1 count. Tipped about the bottom edge's
+    // neighbour (0, 3, 0): the far edge rises, nothing digs in.
+    viewer.setGroupPoses([turnX(TOP, -10, [0, 3, 0])]);
+    expect(viewer.checkCollisions()).toEqual([]);
+    // Tipped about a line 0.5 above the bottom: the low edge dips by
+    // 3 · sin θ − 0.5 · (1 − cos θ).
+    const dip = (deg) => {
+      const t = (deg * Math.PI) / 180;
+      return 3 * Math.sin(t) - 0.5 * (1 - Math.cos(t));
+    };
+    viewer.setGroupPoses([turnX(TOP, 0.5, [0, 0, 0.5])]);
+    expect(dip(0.5)).toBeLessThan(0.05);
+    expect(viewer.checkCollisions()).toEqual([]);
+    viewer.setGroupPoses([turnX(TOP, 6, [0, 0, 0.5])]);
+    expect(dip(6)).toBeGreaterThan(0.3);
+    expect(viewer.checkCollisions()).toEqual([[PLATE, TOP]]);
+    expect(collisionLines(viewer)).toBeDefined();
+  });
+
+  test("a shaft pushed sideways into its bore wall is found", async () => {
+    // Touching as built (same radius) no longer reads as overlapping as
+    // built, so leaving the axis is reported.
+    const viewer = await setupSpheres([
+      tube("housing", [0, 0], 5, 9, 0, 6),
+      tube("shaft", [0, 0], 0, 5, -3, 9),
+    ]);
+    viewer.setGroupPoses([shiftTilted("/Group/shaft", [0.5, 0, 0])]);
+    expect(viewer.checkCollisions()).toEqual([
+      ["/Group/housing", "/Group/shaft"],
+    ]);
+  });
+
+  test("the tolerance can be set", async () => {
+    const viewer = await setupSpheres([
+      box("plate", [-10, -10, -2], [10, 10, 0]),
+      box("top", [-3, -3, 0], [3, 3, 4]),
+    ]);
+    viewer.setGroupPoses([turnX(TOP, 6, [0, 0, 0.5])]);
+    expect(viewer.checkCollisions({ tolerance: 1 })).toEqual([]);
+    expect(viewer.checkCollisions({ tolerance: 0.05 })).toEqual([
+      [PLATE, TOP],
+    ]);
   });
 });

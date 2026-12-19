@@ -21,7 +21,7 @@ import { Grid } from "../scene/grid.js";
 import { AxesHelper } from "../scene/axes.js";
 import { OrientationMarker } from "../scene/orientation.js";
 import { PivotMarker } from "../scene/pivot-marker.js";
-import { createAnnotations } from "../scene/annotations.js";
+import { createAnnotations, edgeHighlight } from "../scene/annotations.js";
 import { TreeView, States } from "../ui/treeview.js";
 import { ContextMenu } from "../ui/context-menu.js";
 import { SplitDivider } from "../ui/split-divider.js";
@@ -141,10 +141,19 @@ const PIVOT_MARKER_SCALE = 5 / 6;
 const CAP_OUTLINE_SETTLE_MS = 150;
 
 /**
- * The tint of parts that collide ({@link Viewer.checkCollisions}): a plain red,
- * apart from the hover and selection highlights.
+ * The colour of collisions ({@link Viewer.checkCollisions}): a plain red,
+ * apart from the hover and selection highlights. The lines where colliding
+ * parts cross are drawn in it, {@link COLLISION_LINE_PX} wide.
  */
 const COLLISION_COLOR = 0xe00000;
+const COLLISION_LINE_PX = 4;
+
+/**
+ * How far a colliding part's own colour moves toward {@link COLLISION_COLOR}:
+ * enough to find the two parts of a pair, light enough that a big part (a base
+ * plate) does not turn the view red; the crossing lines say where.
+ */
+const COLLISION_TINT = 0.2;
 
 /**
  * Opacity of a ghosted part's edges ("Make transparent" in the context menu):
@@ -585,6 +594,8 @@ class Viewer {
     | null = null;
   /** The model's parts for {@link checkCollisions}; built on first check. */
   private _collisions: CollisionIndex | null = null;
+  /** The lines {@link checkCollisions} drew where parts cross, in the scene. */
+  private _collisionLines: THREE.Group | null = null;
   /** The parts {@link checkCollisions} tinted, with their own colours. */
   private _collisionTint = new Map<
     string,
@@ -1653,6 +1664,7 @@ class Viewer {
       this._posesPause = null;
       this._collisions = null;
       this._collisionTint.clear();
+      this._collisionLines = null;
 
       // stop animation (a tool that stays on starts it again with the next input)
       this._loopReasons.clear();
@@ -3221,12 +3233,16 @@ class Viewer {
   }
 
   /**
-   * The pairs of leaf parts whose drawn faces cross now but not as built,
-   * among parts posed differently from each other ({@link CollisionIndex}):
-   * parts on one joint, or both unposed, are never a pair, and a pair that
-   * already touches as built (a bearing in its housing) is never reported.
-   * Tints the colliding parts red unless `tint: false`, and takes the tint
-   * off the parts that collided at the last check and no longer do.
+   * The pairs of leaf parts that overlap now, deeper than a contact
+   * tolerance, but not as built, among parts posed differently from each
+   * other ({@link CollisionIndex}): parts on one joint, or both unposed, are
+   * never a pair; parts that only touch (a washer seated on a face, a shaft
+   * in a bore of its radius, flush faces sliding) are not a collision; a pair
+   * that already overlaps as built (a press fit) is never reported.
+   *
+   * Marks the collisions unless `tint: false`: thick red lines where the
+   * parts cross (faint where hidden by the model), and a light red tint on
+   * the parts; marks of the last check that no longer hold come off.
    *
    * Fast enough to run while a pose slider is dragged on tens of parts and
    * 10⁵ triangles: boxes first, then triangle tests through a BVH per
@@ -3234,37 +3250,93 @@ class Viewer {
    * needs (tens of milliseconds); a part's as-built answer is kept for the
    * model.
    *
-   * Known gaps: a pair touching as built is never reported, however far it
-   * moves into itself later; a part wholly inside another without crossing
-   * faces is not found. Held-back poses (explode etc.) count as none: no pairs.
-   * @param options - parts to leave out (`ignore`, e.g. cables), and `tint`.
+   * Known gaps: a pair overlapping as built is never reported, however far
+   * it moves into itself later; a part wholly inside another without
+   * crossing faces is not found. Held-back poses (explode etc.) count as
+   * none: no pairs.
+   * @param options - parts to leave out (`ignore`, e.g. cables), the contact
+   *   `tolerance` (model units; default 0.05 or 5e-4 of the model's
+   *   diagonal, whichever is larger), and `tint`.
    * @returns the colliding pairs, each sorted by path.
    * @public
    */
   checkCollisions(options: CollisionOptions = {}): CollisionPair[] {
     if (!this._rendered) return [];
+    const mark = options.tint !== false;
     let pairs: CollisionPair[] = [];
+    let segments: number[] = [];
     if (this._poses?.active === true) {
       this._collisions ??= this._buildCollisionIndex();
       const poses = this._poses;
-      pairs = this._collisions.check(
+      ({ pairs, segments } = this._collisions.check(
         (group, target) => poses.deltaOf(group, target),
         options,
-      );
+        mark,
+      ));
     }
-    if (options.tint !== false) {
+    if (mark) {
+      this._drawCollisionLines(segments);
       this._tintCollisions(new Set(pairs.flat()));
     }
     return pairs;
   }
 
   /**
-   * Take the red tint of {@link checkCollisions} off every part.
+   * Take the marks of {@link checkCollisions} off: the crossing lines and the
+   * parts' tint.
    * @public
    */
   clearCollisionTint(): void {
     if (!this._rendered) return;
+    this._drawCollisionLines([]);
     this._tintCollisions(new Set());
+  }
+
+  /**
+   * Draw exactly these crossing segments (world coordinates, 6 numbers each)
+   * as the collision lines, replacing the last ones.
+   */
+  private _drawCollisionLines(segments: number[]): void {
+    const old = this._collisionLines;
+    if (old === null && segments.length === 0) return;
+    if (old !== null) {
+      old.removeFromParent();
+      old.traverse((object) => {
+        const line = object as THREE.Mesh;
+        line.geometry?.dispose();
+        (line.material as THREE.Material | undefined)?.dispose();
+      });
+      this._collisionLines = null;
+    }
+    if (segments.length > 0) {
+      const lines = new THREE.Group();
+      lines.name = "collisionLines";
+      // The segments lie on the parts shrunk by the tolerance, just inside
+      // both: the pull toward the camera must clear that as well as the
+      // depth bias annotations use.
+      const bias = Math.max(
+        Math.max(this.bb_radius, 1e-3) * 2e-3,
+        3 * (this._collisions?.defaultTolerance ?? 0),
+      );
+      const clipping = this.rendered.clipping;
+      lines.add(
+        ...edgeHighlight(
+          {
+            segments,
+            color: `#${new THREE.Color(COLLISION_COLOR).getHexString()}`,
+            width: COLLISION_LINE_PX,
+          },
+          bias,
+          {
+            planes: clipping.clipPlanes,
+            intersection: () => this.state.get("clipIntersection") === true,
+          },
+        ),
+      );
+      this.rendered.scene.add(lines);
+      this._collisionLines = lines;
+    }
+    this.update(true, false);
   }
 
   /** The model's leaf parts that have faces. */
@@ -3280,7 +3352,7 @@ class Viewer {
   }
 
   /**
-   * Tint exactly the parts at `paths` red. The tint is the part's colour:
+   * Tint exactly the parts at `paths` light red. The tint is the part's colour:
    * hover and selection highlight it and give it back as for any colour, and
    * the part's own colour returns when the tint comes off.
    *
@@ -3316,10 +3388,16 @@ class Viewer {
       const { originalColor: color, originalBackColor: back } = group;
       this._collisionTint.set(path, { group, color, back });
       const red = new THREE.Color(COLLISION_COLOR);
-      if (showsOwn(group.front, color)) group.front!.material.color = red;
-      if (showsOwn(group.back, back)) group.back!.material.color = red.clone();
-      group.originalColor = red;
-      if (back !== null) group.originalBackColor = red.clone();
+      const tint = (own: THREE.Color | null) =>
+        (own ?? red).clone().lerp(red, COLLISION_TINT);
+      const front = tint(color);
+      const backTint = tint(back);
+      if (showsOwn(group.front, color)) group.front!.material.color = front;
+      if (showsOwn(group.back, back)) {
+        group.back!.material.color = backTint.clone();
+      }
+      group.originalColor = front;
+      if (back !== null) group.originalBackColor = backTint;
       changed = true;
     }
     if (changed) this.update(true, false);

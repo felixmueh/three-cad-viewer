@@ -826,6 +826,12 @@ function pullTowardCamera(
   };
 }
 
+/**
+ * Thick lines over the model: a faint copy seen through it (and where a clip
+ * plane cuts them away), and a full-strength copy where visible, pulled toward
+ * the camera by `bias` to win the depth test against the faces they lie on.
+ * Also the viewer's collision marks.
+ */
 function edgeHighlight(
   edges: AnnotationEdges,
   bias: number,
@@ -1004,4 +1010,4 @@ function createAnnotations(
   return new Annotations(data, center, radius, clip, groups);
 }
 
-export { Annotations, createAnnotations };
+export { Annotations, createAnnotations, edgeHighlight };
