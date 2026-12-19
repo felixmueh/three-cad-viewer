@@ -21,7 +21,12 @@ import { Grid } from "../scene/grid.js";
 import { AxesHelper } from "../scene/axes.js";
 import { OrientationMarker } from "../scene/orientation.js";
 import { PivotMarker } from "../scene/pivot-marker.js";
-import { createAnnotations, edgeHighlight } from "../scene/annotations.js";
+import {
+  Annotations,
+  createAnnotations,
+  edgeHighlight,
+} from "../scene/annotations.js";
+import type { AnnotationsData } from "../scene/annotations.js";
 import type { Rect as AnnotationRect } from "../scene/annotations.js";
 import { TreeView, States } from "../ui/treeview.js";
 import { ContextMenu } from "../ui/context-menu.js";
@@ -592,6 +597,12 @@ class Viewer {
   /** Starts the render loop again when the moving groups' pause ends. */
   private _movesResumeTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** Makes the annotation layer of the model on screen, see {@link setAnnotations}. */
+  private _makeAnnotations:
+    | ((data: AnnotationsData | null | undefined) => Annotations | null)
+    | null = null;
+  /** The joints' values for annotations, see {@link setAnnotationValues}. */
+  private _annotationValues: Record<string, number> = {};
   /** The host's elements annotation plates keep out of, see {@link setAnnotationKeepOut}. */
   private _annotationKeepOut: (() => Element[]) | null = null;
   /** The model's group poses, see {@link setGroupPoses}; null until set. */
@@ -2139,18 +2150,26 @@ class Viewer {
     // Add studio floor group to scene (hidden by default, shown in enterStudioMode)
     scene.add(this._studioManager.floor.group);
 
-    // Dimensions, labels and highlights the host sent with the model
-    const annotations = createAnnotations(
-      shapes.annotations,
-      center,
-      this.bb_radius,
-      {
-        planes: clipping.clipPlanes,
-        intersection: () => this.state.get("clipIntersection") === true,
-      },
-      nestedGroup.groups,
-      () => this._annotationKeepOutRects(),
-    );
+    // Dimensions, labels and highlights the host sent with the model; the
+    // maker is kept for `setAnnotations`, which replaces them alone.
+    const radius = this.bb_radius;
+    this._makeAnnotations = (data) =>
+      createAnnotations(
+        data,
+        center,
+        radius,
+        {
+          planes: clipping.clipPlanes,
+          intersection: () => this.state.get("clipIntersection") === true,
+        },
+        nestedGroup.groups,
+        () => this._annotationKeepOutRects(),
+        () => this._annotationValues,
+        () => {
+          if (this._rendered) this.update(true, false);
+        },
+      );
+    const annotations = this._makeAnnotations(shapes.annotations);
     if (annotations !== null) scene.add(annotations);
 
     // Theme is already resolved ("light" or "dark") by ViewerState constructor
@@ -3232,6 +3251,38 @@ class Viewer {
     if (this._rendered) this.update(true, false);
   }
 
+  /**
+   * Replace the annotations of the model on screen (dimensions, labels,
+   * highlights, HUD; the format of `shapes.annotations`), leaving the model
+   * as it is: a host that explains a pose redraws the explanation alone.
+   * Null removes them. A later model brings its own.
+   * @public
+   */
+  setAnnotations(data: AnnotationsData | null): void {
+    if (!this._rendered || this._makeAnnotations === null) return;
+    const scene = this.rendered.scene;
+    const old = scene.getObjectByName("annotations");
+    if (old instanceof Annotations) {
+      scene.remove(old);
+      old.dispose();
+    }
+    const annotations = this._makeAnnotations(data);
+    if (annotations !== null) scene.add(annotations);
+    this.update(true, false);
+  }
+
+  /**
+   * The values of the host's joints by name (degrees, mm), which annotations
+   * that change with a joint read: a label's text over joints, a HUD plot's
+   * "now" marker. A host with joints sets them whenever it poses the model.
+   * Null for none: such annotations show what they show as built.
+   * @public
+   */
+  setAnnotationValues(values: Record<string, number> | null): void {
+    this._annotationValues = { ...(values ?? {}) };
+    if (this._rendered) this.update(true, false);
+  }
+
   /** The areas plates keep out of, in CSS pixels of the canvas. */
   private _annotationKeepOutRects(): AnnotationRect[] {
     const canvas = this.renderer.domElement.getBoundingClientRect();
@@ -3240,7 +3291,11 @@ class Viewer {
     if (cube !== undefined) elements.push(cube);
     // In glass mode the tree and the info panel float over the view.
     if (this.display.glass) {
-      for (const name of ["tcv_cad_tree", "tcv_cad_info"]) {
+      for (const name of [
+        "tcv_cad_tree",
+        "tcv_cad_info",
+        "tcv_toggle_info_wrapper",
+      ]) {
         const element = this.display.container.getElementsByClassName(name)[0];
         if (element !== undefined) elements.push(element);
       }

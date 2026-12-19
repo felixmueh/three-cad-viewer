@@ -62,6 +62,69 @@ export interface AnnotationLabel {
   place?: LabelPlace | undefined;
   /** Factor on the leader's length for `place` (default 1). */
   distance?: number | undefined;
+  /**
+   * The text as a table over joints: shown in place of `text` once the host
+   * gives the joints' values, e.g. a force that changes as a joint turns.
+   */
+  text_table?: AnnotationTable | undefined;
+}
+
+/**
+ * A value over the joints of the model, sampled by the host (as ocp_viewer's
+ * `Joint(follows=)` tables): `axes[i]` is `[lo, hi, samples]` of `joints[i]`,
+ * the first joint the slow index. Numbers are read between the samples,
+ * texts at the nearest sample. The joints' values come from the host
+ * (`Viewer.setAnnotationValues`); without them the annotation shows what it
+ * shows as built.
+ */
+export interface AnnotationTable {
+  joints: string[];
+  axes: [number, number, number][];
+  values: (number | string)[];
+}
+
+/**
+ * A picture pinned to the view, not to the model: a plot, a sketch, a legend,
+ * or a longer text than the caption. Drawn in the overlay, so screenshots
+ * carry it.
+ */
+export interface AnnotationHud {
+  /** The picture, as a URL the page can load (a data URL: SVG or PNG). */
+  src?: string | undefined;
+  /** Or a text, its lines split at "\n", on a plate. */
+  text?: string | undefined;
+  /** Width in CSS pixels (the picture's own width when left out). */
+  width?: number | undefined;
+  /** Height in CSS pixels (from the picture's proportions when left out). */
+  height?: number | undefined;
+  /** The corner it sits in (default "top-right"); several in one corner stack. */
+  corner?:
+    | "top-left"
+    | "top-right"
+    | "bottom-left"
+    | "bottom-right"
+    | undefined;
+  /** A model point the picture points at, with a leader line. */
+  at?: Point3 | undefined;
+  /** The group `at` travels with, as {@link AnnotationLabel.group}. */
+  group?: string | undefined;
+  /**
+   * A marker for "now" on a plot of a joint: a vertical line at the joint's
+   * value. The plot's axis runs from `range[0]` at `x[0]` to `range[1]` at
+   * `x[1]` (fractions of the picture's width, from the left); the line spans
+   * `y` (fractions of its height, from the top). `dot`, a table of the plotted
+   * curve's height (a fraction of the picture's height), adds a dot on it.
+   */
+  cursor?:
+    | {
+        joint: string;
+        x: [number, number];
+        range: [number, number];
+        y: [number, number];
+        dot?: AnnotationTable | undefined;
+        color?: string | undefined;
+      }
+    | undefined;
 }
 
 /** Where a placed label's plate goes, see {@link AnnotationLabel.place}. */
@@ -176,6 +239,59 @@ export interface AnnotationsData {
   scale_bar?: boolean | undefined;
   /** Factor on the text size. */
   text_scale?: number | undefined;
+  /** Pictures and texts pinned to the view. */
+  hud?: AnnotationHud[] | undefined;
+}
+
+/**
+ * A table's value at the joints' `values`: read between the samples for
+ * numbers, at the nearest sample for texts; undefined when a joint's value is
+ * not known or the table is malformed.
+ */
+export function tableAt(
+  table: AnnotationTable,
+  values: Record<string, number>,
+): number | string | undefined {
+  // Each joint's place on its axis, as a sample index with a fraction.
+  const places: number[] = [];
+  for (let i = 0; i < table.joints.length; i++) {
+    const value = values[table.joints[i]];
+    const axis = table.axes[i];
+    if (value === undefined || axis === undefined) return undefined;
+    const [lo, hi, n] = axis;
+    const t = n <= 1 || hi === lo ? 0 : ((value - lo) / (hi - lo)) * (n - 1);
+    places.push(Math.min(Math.max(t, 0), Math.max(n - 1, 0)));
+  }
+  const strides: number[] = [];
+  let stride = 1;
+  for (let i = table.axes.length - 1; i >= 0; i--) {
+    strides[i] = stride;
+    stride *= table.axes[i][2];
+  }
+  if (table.values.length !== stride) return undefined;
+  if (typeof table.values[0] === "string") {
+    const index = places.reduce(
+      (sum, t, i) => sum + Math.round(t) * strides[i],
+      0,
+    );
+    return table.values[index];
+  }
+  // Multilinear: the corners of the cell around the place, weighted.
+  let sum = 0;
+  for (let corner = 0; corner < 1 << places.length; corner++) {
+    let weight = 1;
+    let index = 0;
+    for (let i = 0; i < places.length; i++) {
+      const n = table.axes[i][2];
+      const low = Math.min(Math.floor(places[i]), Math.max(n - 2, 0));
+      const f = places[i] - low;
+      const up = (corner >> i) & 1;
+      weight *= up ? f : 1 - f;
+      index += Math.min(low + up, n - 1) * strides[i];
+    }
+    if (weight !== 0) sum += weight * (table.values[index] as number);
+  }
+  return sum;
 }
 
 // =============================================================================
@@ -452,6 +568,12 @@ class AnnotationOverlay extends THREE.Mesh<
   private leaders: Segment[] = [];
   /** The keep-out areas of the frame being drawn. */
   private keptOut: Rect[] = [];
+  /** The joints' values, see `Viewer.setAnnotationValues`. */
+  private readonly values: () => Record<string, number>;
+  /** Asks the viewer for a frame: a HUD picture has loaded. */
+  private readonly onChange: () => void;
+  /** The HUD pictures, loaded once, by entry. */
+  private readonly hudImages = new Map<AnnotationHud, HTMLImageElement>();
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly texture: THREE.CanvasTexture;
@@ -468,6 +590,8 @@ class AnnotationOverlay extends THREE.Mesh<
     center: THREE.Vector3,
     groups: Record<string, THREE.Object3D>,
     keepOut: () => Rect[] = () => [],
+    values: () => Record<string, number> = () => ({}),
+    onChange: () => void = () => {},
   ) {
     const canvas = document.createElement("canvas");
     canvas.width = 2;
@@ -503,15 +627,30 @@ class AnnotationOverlay extends THREE.Mesh<
     this.renderOrder = RENDER_ORDER + 10;
     this.data = data;
     this.keepOut = keepOut;
+    this.values = values;
+    this.onChange = onChange;
     this.center = center.clone();
     // The groups are where they are as built: the model has just been made.
     this.followers = followersOf(
       [
         ...(data.labels ?? []).map((label) => label.group),
         ...(data.dims ?? []).flatMap((dim) => dim.groups ?? []),
+        ...(data.hud ?? []).map((hud) => hud.group),
       ],
       groups,
     );
+    // The pictures load in the background; the first frame after one has
+    // loaded draws it.
+    for (const hud of data.hud ?? []) {
+      if (hud.src === undefined) continue;
+      const image = new Image();
+      image.onload = () => {
+        this.signature = "";
+        this.onChange();
+      };
+      image.src = hud.src;
+      this.hudImages.set(hud, image);
+    }
     // Leaves only: a group's box would cover its parts and the room between.
     const nodes = new Set(Object.values(groups));
     this.parts = (data.labels ?? []).some((label) => this.isPlaced(label))
@@ -577,6 +716,7 @@ class AnnotationOverlay extends THREE.Mesh<
       ...camera.projectionMatrix.elements,
       ...groupPlaces,
       ...this.keptOut.flatMap((r) => [r.x, r.y, r.w, r.h].map(Math.round)),
+      JSON.stringify(this.values()),
     ].join(",");
     if (signature === this.signature) return;
     this.signature = signature;
@@ -695,6 +835,10 @@ class AnnotationOverlay extends THREE.Mesh<
     });
     if (this.data.caption) this.drawCaption(this.data.caption);
     if (this.data.scale_bar) this.drawScaleBar(camera, width, height);
+    // The HUD next, in its corners: labels find room around it.
+    for (const hud of this.data.hud ?? []) {
+      this.drawHud(hud, project, width, height);
+    }
     // Labels first: they mark a point and move only when they must; a
     // dimension's text has more places to go. Of the labels, those whose
     // author said where go first, and those the overlay places find room
@@ -999,7 +1143,17 @@ class AnnotationOverlay extends THREE.Mesh<
    * The label with its points where its group is now, and its group's move
    * note after its text; as it is without a group.
    */
-  private labelNow(label: AnnotationLabel): AnnotationLabel {
+  private labelNow(source: AnnotationLabel): AnnotationLabel {
+    let label = source;
+    if (label.text_table !== undefined) {
+      const live = tableAt(label.text_table, this.values());
+      if (live !== undefined) {
+        label = {
+          ...label,
+          text: typeof live === "number" ? formatLength(live) : live,
+        };
+      }
+    }
     const follower =
       label.group === undefined ? undefined : this.followers.get(label.group);
     if (follower === undefined) return label;
@@ -1204,6 +1358,141 @@ class AnnotationOverlay extends THREE.Mesh<
     this.stroke([at, centre], color, 1.5);
     this.dot(at, color);
     this.queuePlate(centre, label.text, color, color);
+  }
+
+  /** The size of a HUD entry on screen, or null while its picture loads. */
+  private hudSize(hud: AnnotationHud): { w: number; h: number } | null {
+    if (hud.text !== undefined) {
+      const ctx = this.ctx;
+      ctx.font = this.font();
+      const lines = hud.text.split("\n");
+      const size = FONT_PX * this.textScale;
+      const w =
+        hud.width ??
+        Math.max(...lines.map((line) => ctx.measureText(line).width)) +
+          size * 1.4;
+      return { w, h: lines.length * size * 1.35 + size * 0.9 };
+    }
+    const image = this.hudImages.get(hud);
+    if (image === undefined || !image.complete || image.naturalWidth === 0) {
+      // the size given is enough to keep its room while it loads
+      return hud.width !== undefined && hud.height !== undefined
+        ? { w: hud.width, h: hud.height }
+        : null;
+    }
+    const w = hud.width ?? image.naturalWidth;
+    const h = hud.height ?? (w * image.naturalHeight) / image.naturalWidth;
+    return { w, h };
+  }
+
+  /**
+   * A picture or a text pinned to its corner, below (or above) what is
+   * there already: the caption, the scale bar, the host's panels, the HUD
+   * entries before it.
+   */
+  private drawHud(
+    hud: AnnotationHud,
+    project: (p: Point3) => ScreenPoint | null,
+    width: number,
+    height: number,
+  ): void {
+    const size = this.hudSize(hud);
+    if (size === null) return;
+    const { w, h } = size;
+    const corner = hud.corner ?? "top-right";
+    const right = corner.endsWith("right");
+    const bottom = corner.startsWith("bottom");
+    const margin = 12;
+    const x = right ? width - margin - w : margin;
+    // Slide away from the corner until clear of what is placed.
+    let y = bottom ? height - margin - h : margin;
+    const step = 4;
+    const clear = (yy: number) =>
+      !this.placed.some((o) => sharedArea({ x, y: yy, w, h }, o) > 0);
+    for (let i = 0; i < height / step && !clear(y); i++) {
+      y += bottom ? -step : step;
+    }
+    const rect = { x, y, w, h };
+    this.placed.push({
+      x: x - PLATE_MARGIN,
+      y: y - PLATE_MARGIN,
+      w: w + 2 * PLATE_MARGIN,
+      h: h + 2 * PLATE_MARGIN,
+    });
+
+    // The leader first, so the picture is drawn over its end.
+    if (hud.at !== undefined) {
+      const follower =
+        hud.group === undefined ? undefined : this.followers.get(hud.group);
+      const point = project(
+        follower === undefined ? hud.at : moved(hud.at, follower.move()),
+      );
+      if (point !== null) {
+        const from = {
+          x: Math.min(Math.max(point.x, rect.x), rect.x + rect.w),
+          y: Math.min(Math.max(point.y, rect.y), rect.y + rect.h),
+        };
+        this.stroke([from, point], LABEL_COLOR, 1.5);
+        this.dot(point, LABEL_COLOR);
+        this.leaders.push({ a: point, b: from, owner: -2 });
+      }
+    }
+
+    const ctx = this.ctx;
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.fillStyle = PLATE_FILL;
+    ctx.fill();
+    ctx.strokeStyle = "#7a7a7a";
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+    if (hud.text !== undefined) {
+      const fontSize = FONT_PX * this.textScale;
+      ctx.font = this.font();
+      ctx.fillStyle = LABEL_COLOR;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      hud.text.split("\n").forEach((line, i) => {
+        ctx.fillText(
+          line,
+          x + fontSize * 0.7,
+          y + fontSize * 0.45 + (i + 0.5) * fontSize * 1.35,
+        );
+      });
+      return;
+    }
+    const image = this.hudImages.get(hud);
+    if (image !== undefined) ctx.drawImage(image, x, y, w, h);
+    this.drawHudCursor(hud, rect);
+  }
+
+  /** The "now" marker on a HUD plot, see {@link AnnotationHud.cursor}. */
+  private drawHudCursor(hud: AnnotationHud, rect: Rect): void {
+    const cursor = hud.cursor;
+    if (cursor === undefined) return;
+    const value = this.values()[cursor.joint];
+    if (value === undefined) return;
+    const [v0, v1] = cursor.range;
+    if (v0 === v1) return;
+    const t = (value - v0) / (v1 - v0);
+    if (t < -1e-9 || t > 1 + 1e-9) return;
+    const fx = cursor.x[0] + t * (cursor.x[1] - cursor.x[0]);
+    const x = rect.x + fx * rect.w;
+    const color = cursor.color ?? DIM_COLOR;
+    this.stroke(
+      [
+        { x, y: rect.y + cursor.y[0] * rect.h },
+        { x, y: rect.y + cursor.y[1] * rect.h },
+      ],
+      color,
+      1.5,
+    );
+    if (cursor.dot !== undefined) {
+      const fy = tableAt(cursor.dot, this.values());
+      if (typeof fy === "number") {
+        this.dot({ x, y: rect.y + fy * rect.h }, color, 4);
+      }
+    }
   }
 
   private drawCaption(text: string): void {
@@ -1496,6 +1785,8 @@ class Annotations extends THREE.Group {
     clip: AnnotationClipping,
     groups: Record<string, THREE.Object3D>,
     keepOut?: () => Rect[],
+    values?: () => Record<string, number>,
+    onChange?: () => void,
   ) {
     super();
     this.name = "annotations";
@@ -1516,8 +1807,13 @@ class Annotations extends THREE.Group {
       (data.dims?.length ?? 0) > 0 ||
       (data.labels?.length ?? 0) > 0 ||
       Boolean(data.caption) ||
-      Boolean(data.scale_bar);
-    if (overlay) this.add(new AnnotationOverlay(data, center, groups, keepOut));
+      Boolean(data.scale_bar) ||
+      (data.hud?.length ?? 0) > 0;
+    if (overlay) {
+      this.add(
+        new AnnotationOverlay(data, center, groups, keepOut, values, onChange),
+      );
+    }
   }
 
   dispose(): void {
@@ -1542,6 +1838,8 @@ class Annotations extends THREE.Group {
  *   highlights may be attached to.
  * @param keepOut - the areas of the live view the host's panels cover, in CSS
  *   pixels of the canvas, which no plate goes into.
+ * @param values - the joints' values for live texts and HUD cursors.
+ * @param onChange - asks for a frame once something loaded in the background.
  */
 function createAnnotations(
   data: AnnotationsData | null | undefined,
@@ -1550,9 +1848,20 @@ function createAnnotations(
   clip: AnnotationClipping,
   groups: Record<string, THREE.Object3D> = {},
   keepOut?: () => Rect[],
+  values?: () => Record<string, number>,
+  onChange?: () => void,
 ): Annotations | null {
   if (data == null || typeof data !== "object") return null;
-  return new Annotations(data, center, radius, clip, groups, keepOut);
+  return new Annotations(
+    data,
+    center,
+    radius,
+    clip,
+    groups,
+    keepOut,
+    values,
+    onChange,
+  );
 }
 
 export { Annotations, createAnnotations, edgeHighlight };
