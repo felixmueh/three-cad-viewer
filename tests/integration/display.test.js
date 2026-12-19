@@ -147,6 +147,16 @@ describe("Display - Constructor & Initialization", () => {
     expect(display.cadView.contains(display.viewCube.element)).toBe(true);
   });
 
+  test("with a view cube, fit sits under the cube, not in the toolbar", () => {
+    container = createContainer();
+    display = new Display(container, getDisplayOptions());
+
+    const toolbar = display.getElement("tcv_cad_toolbar");
+    const fit = display.buttons["resize"].html;
+    expect(toolbar.contains(fit)).toBe(false);
+    expect(display.viewCube.element.contains(fit)).toBe(true);
+  });
+
   test("viewCube: false keeps the view buttons and no cube", () => {
     container = createContainer();
     display = new Display(container, {
@@ -156,6 +166,7 @@ describe("Display - Constructor & Initialization", () => {
 
     const toolbar = display.getElement("tcv_cad_toolbar");
     expect(toolbar.contains(display.buttons["front"].html)).toBe(true);
+    expect(toolbar.contains(display.buttons["resize"].html)).toBe(true);
     expect(display.viewCube).toBeNull();
     expect(container.querySelector(".tcv_view_cube")).toBeNull();
   });
@@ -701,7 +712,7 @@ describe("Display - With Viewer Integration", () => {
     expect(display._widthThreshold()).toBe(710);
   });
 
-  test("_widthThreshold leaves out the view buttons the view cube replaces", () => {
+  test("_widthThreshold leaves out the view buttons and fit, which are by the view cube", () => {
     testContext = setupViewer();
     const { display, viewer } = testContext;
 
@@ -709,7 +720,7 @@ describe("Display - With Viewer Integration", () => {
     viewer.state.set("selectTool", true);
     viewer.state.set("explodeTool", true);
 
-    expect(display._widthThreshold()).toBe(770 - 7 * 30);
+    expect(display._widthThreshold()).toBe(770 - 8 * 30);
   });
 
   test("updateToolbarCollapse maximizes when width sufficient", () => {
@@ -722,7 +733,7 @@ describe("Display - With Viewer Integration", () => {
     display.updateToolbarCollapse(1000);
     expect(maximizeSpy).toHaveBeenCalled();
 
-    display.updateToolbarCollapse(500);
+    display.updateToolbarCollapse(300);
     expect(minimizeSpy).toHaveBeenCalled();
   });
 });

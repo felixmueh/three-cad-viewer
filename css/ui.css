@@ -1235,6 +1235,19 @@ input[type="button"] {
   cursor: pointer;
 }
 
+/* Fit, under the cube's right edge. Its tooltip opens leftwards, as the cube
+   is at the view's right edge. */
+.tcv_view_cube_fit {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  pointer-events: auto;
+}
+
+.tcv_view_cube_fit[data-tooltip]:before {
+  right: 0;
+}
+
 .tcv_view_cube_cell.tcv_view_cube_hover {
   background-color: var(--tcv-view-cube-hover-color);
 }

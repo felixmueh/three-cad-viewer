@@ -332,6 +332,16 @@ class Display {
     "right",
   ];
 
+  /**
+   * Keys that do an action as well as the keymap's key for it, as in most apps
+   * and CAD programs: `?` the help, `f` fit (the resize action). The keymap
+   * wins if it gives such a key to an action of its own.
+   */
+  static readonly KEY_ALIASES: Readonly<Record<string, string>> = {
+    "?": "help",
+    f: "resize",
+  };
+
   // DOM Elements - all initialized in constructor from template
   container!: HTMLElement;
   cadBody!: HTMLElement;
@@ -675,14 +685,17 @@ class Display {
       this.reset,
     );
     this.cadTool.addButton(this.buttons["reset"], -1);
-    this.cadTool.addEllipsis(new Ellipsis(2, this.cadTool.maximize));
+    // Ellipses are found by index, so group 2's stays even when the view cube
+    // leaves it no buttons; it is hidden then.
+    const viewEllipsis = new Ellipsis(2, this.cadTool.maximize);
+    if (options.viewCube !== false) viewEllipsis.html.style.display = "none";
+    this.cadTool.addEllipsis(viewEllipsis);
     this.buttons["resize"] = new Button(
       theme,
       "resize",
       this.t("toolbar.resize"),
       this.resize,
     );
-    this.cadTool.addButton(this.buttons["resize"], 2);
 
     this.buttons["iso"] = new Button(
       theme,
@@ -727,6 +740,7 @@ class Display {
       this.setView,
     );
     if (options.viewCube === false) {
+      this.cadTool.addButton(this.buttons["resize"], 2);
       for (const view of Display.VIEW_BUTTONS) {
         this.cadTool.addButton(this.buttons[view], 2);
       }
@@ -746,6 +760,10 @@ class Display {
         this._onViewCubePick,
       );
       this.cadView.prepend(this.viewCube.element);
+      // Fit sits under the cube, by the other view controls, as in most CAD
+      // programs.
+      this.buttons["resize"].html.classList.add("tcv_view_cube_fit");
+      this.viewCube.element.appendChild(this.buttons["resize"].html);
     }
 
     this.cadTool.addSeparator();
@@ -928,7 +946,9 @@ class Display {
    */
   private _widthThreshold(): number {
     let threshold = 770;
-    if (this.viewCube !== null) threshold -= 30 * Display.VIEW_BUTTONS.length;
+    // The view buttons and fit, which are by the cube then.
+    if (this.viewCube !== null)
+      threshold -= 30 * (Display.VIEW_BUTTONS.length + 1);
     if (!this.state.get("pinning")) threshold -= 30;
     if (!this.state.get("selectTool")) threshold -= 30;
     if (!this.state.get("explodeTool") && !this.state.get("zscaleTool"))
@@ -1045,8 +1065,8 @@ class Display {
     // Dispose toolbar and all its buttons/ellipses
     this.cadTool.dispose();
     if (this.viewCube !== null) {
-      // The view buttons are not in the toolbar then.
-      for (const view of Display.VIEW_BUTTONS) {
+      // The view buttons and fit are not in the toolbar then.
+      for (const view of [...Display.VIEW_BUTTONS, "resize"]) {
         this.buttons[view].dispose();
       }
       this.viewCube.dispose();
@@ -3463,10 +3483,8 @@ class Display {
     // and select keys)
     if (!isShortcutKey(e)) return;
 
-    // `?` opens the help as well as its mapped key, as in most apps, unless the
-    // keymap gives `?` to an action of its own.
     const action =
-      KeyMapper.getActionForKey(e.key) ?? (e.key === "?" ? "help" : undefined);
+      KeyMapper.getActionForKey(e.key) ?? Display.KEY_ALIASES[e.key];
     if (action) {
       const result = this._dispatchAction(action);
       if (result !== "propagate") {

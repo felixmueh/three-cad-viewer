@@ -7,7 +7,7 @@
  * The keys are enumerated, not sampled: every action of the default keymap, the
  * filter letters, and Escape and Backspace in every state a handler acts on them.
  */
-import { describe, test, expect, afterEach } from "vitest";
+import { describe, test, expect, afterEach, vi } from "vitest";
 import { setupViewer, cleanup } from "../helpers/setup.js";
 import { loadExample } from "../helpers/snapshot.js";
 import { KeyMapper } from "../../src/utils/utils.js";
@@ -200,5 +200,22 @@ describe("trackball controls ignore held keys", () => {
     press(viewer, key, { code });
     window.dispatchEvent(new KeyboardEvent("keydown", { key, code }));
     expect(controls.keyState).toBe(none);
+  });
+});
+
+describe("key aliases", () => {
+  test("? opens the help", async () => {
+    const viewer = await setup();
+    const event = press(viewer, "?", { shiftKey: true });
+    expect(event.defaultPrevented).toBe(true);
+    expect(viewer.display.help_shown).toBe(true);
+  });
+
+  test("f fits the view", async () => {
+    const viewer = await setup();
+    const resize = vi.spyOn(viewer.display, "resize");
+    const event = press(viewer, "f");
+    expect(event.defaultPrevented).toBe(true);
+    expect(resize).toHaveBeenCalled();
   });
 });

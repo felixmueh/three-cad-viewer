@@ -7,7 +7,7 @@
     "transparent": "Show transparent faces",
     "blackEdges": "Show black edges",
     "reset": "Reset view",
-    "resize": "Resize object",
+    "resize": "Fit to view",
     "iso": "Switch to iso view",
     "front": "Switch to front view",
     "rear": "Switch to back view",
