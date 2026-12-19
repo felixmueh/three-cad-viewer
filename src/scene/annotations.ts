@@ -19,6 +19,19 @@ export interface AnnotationDim {
   color?: string | undefined;
   /** Moves the dimension line by this vector, with extension lines from `a` and `b`. */
   offset?: Point3 | undefined;
+  /**
+   * Paths of the groups the ends `a` and `b` are attached to, null for an end
+   * that stays put: an end then travels with its group, as a label's
+   * {@link AnnotationLabel.group}. When both ends are on one group the offset
+   * turns with it.
+   */
+  groups?: [string | null, string | null] | undefined;
+  /**
+   * `text` is the length as built: the overlay shows the length between the
+   * ends where they are drawn instead, formatted alike ("12.10"), so a gap
+   * closes on screen as a joint turns.
+   */
+  measured?: boolean | undefined;
 }
 
 /** A text at a point, on a plate. */
@@ -47,6 +60,8 @@ export interface AnnotationEdges {
   color?: string | undefined;
   /** Line width in pixels. */
   width?: number | undefined;
+  /** Path of a group the edges travel with, as {@link AnnotationLabel.group}. */
+  group?: string | undefined;
 }
 
 /** Faces to highlight, as a triangle mesh. */
@@ -55,16 +70,70 @@ export interface AnnotationFaces {
   triangles: number[];
   color?: string | undefined;
   opacity?: number | undefined;
+  /** Path of a group the faces travel with, as {@link AnnotationLabel.group}. */
+  group?: string | undefined;
 }
 
 /**
- * A label's group (see {@link AnnotationLabel.group}) and the label's points in
- * that group's own frame, so they follow its transform.
+ * A group an annotation is attached to, and its move since the model was
+ * built. Every annotation point is given where it is as built, in model
+ * coordinates; where it is drawn now is `move · point`, with
+ * move = W · W0⁻¹ (W the group's world matrix now, W0 as built). That covers
+ * every way the viewer moves a group (joint poses, explode, a move loop, the
+ * model's animation), since each of them changes only the world matrix.
  */
-interface Attachment {
-  group: THREE.Object3D;
-  at: THREE.Vector3;
-  leader: THREE.Vector3 | null;
+class GroupFollower {
+  readonly group: THREE.Object3D;
+  private readonly fromBuilt: THREE.Matrix4;
+  private readonly current = new THREE.Matrix4();
+
+  /** @param group - a group of the model, where it is as built. */
+  constructor(group: THREE.Object3D) {
+    this.group = group;
+    group.updateWorldMatrix(true, false);
+    this.fromBuilt = group.matrixWorld.clone().invert();
+  }
+
+  /** The group's move from as built to where it is drawn now. */
+  move(): THREE.Matrix4 {
+    this.group.updateWorldMatrix(true, false);
+    return this.current.multiplyMatrices(
+      this.group.matrixWorld,
+      this.fromBuilt,
+    );
+  }
+}
+
+/**
+ * The followers of the groups some annotations name, by path; a path the model
+ * does not have is left out, and its annotations stay put.
+ */
+function followersOf(
+  paths: (string | null | undefined)[],
+  groups: Record<string, THREE.Object3D>,
+): Map<string, GroupFollower> {
+  const followers = new Map<string, GroupFollower>();
+  for (const path of paths) {
+    if (path == null || followers.has(path)) continue;
+    const group = groups[path];
+    if (group !== undefined) followers.set(path, new GroupFollower(group));
+  }
+  return followers;
+}
+
+const _point = new THREE.Vector3();
+
+/** `p` moved by `move`. */
+function moved(p: Point3, move: THREE.Matrix4): Point3 {
+  return _point
+    .set(...p)
+    .applyMatrix4(move)
+    .toArray();
+}
+
+/** The length shown on a dimension: as the host formats it, two decimals. */
+function formatLength(length: number): string {
+  return length.toFixed(2);
 }
 
 /** The model's clip planes (updated in place) and its clip intersection mode. */
@@ -179,8 +248,8 @@ class AnnotationOverlay extends THREE.Mesh<
 > {
   private readonly data: AnnotationsData;
   private readonly center: THREE.Vector3;
-  /** The labels attached to a group, by label. */
-  private readonly attachments: Map<AnnotationLabel, Attachment>;
+  /** The groups labels and dimension ends are attached to, by path. */
+  private readonly followers: Map<string, GroupFollower>;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly texture: THREE.CanvasTexture;
@@ -231,24 +300,14 @@ class AnnotationOverlay extends THREE.Mesh<
     this.renderOrder = RENDER_ORDER + 10;
     this.data = data;
     this.center = center.clone();
-    // The groups are where they are drawn now, as the model has just been
-    // built: the label's points in a group's own frame are found once.
-    this.attachments = new Map();
-    for (const label of data.labels ?? []) {
-      const group = label.group === undefined ? undefined : groups[label.group];
-      if (group === undefined) continue;
-      group.updateWorldMatrix(true, false);
-      const toGroup = group.matrixWorld.clone().invert();
-      const leader = label.leader;
-      this.attachments.set(label, {
-        group,
-        at: new THREE.Vector3(...label.at).applyMatrix4(toGroup),
-        leader:
-          leader != null && leader.length === 3
-            ? new THREE.Vector3(...(leader as Point3)).applyMatrix4(toGroup)
-            : null,
-      });
-    }
+    // The groups are where they are as built: the model has just been made.
+    this.followers = followersOf(
+      [
+        ...(data.labels ?? []).map((label) => label.group),
+        ...(data.dims ?? []).flatMap((dim) => dim.groups ?? []),
+      ],
+      groups,
+    );
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d")!;
     this.texture = texture;
@@ -275,7 +334,7 @@ class AnnotationOverlay extends THREE.Mesh<
 
     camera.updateMatrixWorld();
     const groupPlaces: (number | string)[] = [];
-    for (const { group } of this.attachments.values()) {
+    for (const { group } of this.followers.values()) {
       group.updateWorldMatrix(true, false);
       groupPlaces.push(...group.matrixWorld.elements);
       // A loop that stops with the group at rest changes no place, only the note.
@@ -334,7 +393,8 @@ class AnnotationOverlay extends THREE.Mesh<
     const project = (p: Point3) => this.project(p, camera, width, height);
     this.placed = [];
     this.plates = [];
-    this.segments = (this.data.dims ?? []).flatMap((dim, i) => {
+    const dims = (this.data.dims ?? []).map((dim) => this.dimNow(dim));
+    this.segments = dims.flatMap((dim, i) => {
       const ends = this.dimEnds(dim, project);
       if (ends === null) return [];
       const [a, b] = ends;
@@ -356,9 +416,9 @@ class AnnotationOverlay extends THREE.Mesh<
     // Labels first: they mark a point and move only when they must; a
     // dimension's text has more places to go.
     for (const label of this.data.labels ?? []) {
-      this.drawLabel(this.placedWithGroup(label), project);
+      this.drawLabel(this.labelNow(label), project);
     }
-    (this.data.dims ?? []).forEach((dim, i) => this.drawDim(dim, i, project));
+    dims.forEach((dim, i) => this.drawDim(dim, i, project));
     for (const plate of this.plates) plate();
   }
 
@@ -649,18 +709,53 @@ class AnnotationOverlay extends THREE.Mesh<
    * The label with its points where its group is now, and its group's move
    * note after its text; as it is without a group.
    */
-  private placedWithGroup(label: AnnotationLabel): AnnotationLabel {
-    const attachment = this.attachments.get(label);
-    if (attachment === undefined) return label;
-    const note = attachment.group.userData[LABEL_NOTE_KEY];
+  private labelNow(label: AnnotationLabel): AnnotationLabel {
+    const follower =
+      label.group === undefined ? undefined : this.followers.get(label.group);
+    if (follower === undefined) return label;
+    const note = follower.group.userData[LABEL_NOTE_KEY];
     const text = note ? `${label.text} ${note}` : label.text;
-    const world = attachment.group.matrixWorld;
-    const at = attachment.at.clone().applyMatrix4(world).toArray();
-    const leader =
-      attachment.leader === null
-        ? label.leader
-        : attachment.leader.clone().applyMatrix4(world).toArray();
-    return { ...label, text, at, leader };
+    const move = follower.move();
+    const leader = label.leader;
+    return {
+      ...label,
+      text,
+      at: moved(label.at, move),
+      // a pixel offset stays a pixel offset
+      leader:
+        leader != null && leader.length === 3
+          ? moved(leader as Point3, move)
+          : leader,
+    };
+  }
+
+  /**
+   * The dimension with its ends where their groups are now, and its length
+   * measured there when the host asked for the length; as it is without groups.
+   */
+  private dimNow(dim: AnnotationDim): AnnotationDim {
+    const [groupA, groupB] = dim.groups ?? [null, null];
+    const followerA = groupA === null ? undefined : this.followers.get(groupA);
+    const followerB = groupB === null ? undefined : this.followers.get(groupB);
+    if (followerA === undefined && followerB === undefined) return dim;
+    const a = followerA === undefined ? dim.a : moved(dim.a, followerA.move());
+    const b = followerB === undefined ? dim.b : moved(dim.b, followerB.move());
+    // The offset is a direction: it turns with the ends only when they move as
+    // one. Ends on two parts that turn apart have no frame it belongs to, and it
+    // stays as given.
+    let offset = dim.offset;
+    if (
+      offset !== undefined &&
+      followerA !== undefined &&
+      followerA === followerB
+    ) {
+      _point.set(...offset).transformDirection(followerA.move());
+      offset = _point.multiplyScalar(Math.hypot(...offset)).toArray();
+    }
+    const text = dim.measured
+      ? formatLength(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]))
+      : dim.text;
+    return { ...dim, a, b, offset, text };
   }
 
   private drawLabel(
@@ -827,6 +922,33 @@ function pullTowardCamera(
 }
 
 /**
+ * Draw `object` moved with the follower's group, at every render. Wraps the
+ * onBeforeRender it has, so it runs after {@link pullTowardCamera}'s: the
+ * object's position, which that sets, is the pull toward the camera, applied
+ * after the move (the pull is along the view, in model coordinates).
+ */
+function followGroup(object: THREE.Object3D, follower: GroupFollower): void {
+  object.matrixAutoUpdate = false;
+  const own = object.onBeforeRender.bind(object);
+  object.onBeforeRender = (
+    renderer,
+    scene,
+    camera,
+    geometry,
+    material,
+    group,
+  ) => {
+    own(renderer, scene, camera, geometry, material, group);
+    object.matrix
+      .copy(follower.move())
+      .premultiply(_pull.makeTranslation(object.position));
+    object.updateMatrixWorld(true);
+  };
+}
+
+const _pull = new THREE.Matrix4();
+
+/**
  * Thick lines over the model: a faint copy seen through it (and where a clip
  * plane cuts them away), and a full-strength copy where visible, pulled toward
  * the camera by `bias` to win the depth test against the faces they lie on.
@@ -836,6 +958,7 @@ function edgeHighlight(
   edges: AnnotationEdges,
   bias: number,
   clip: AnnotationClipping,
+  follower?: GroupFollower,
 ): THREE.Object3D[] {
   const color = new THREE.Color(edges.color ?? HIGHLIGHT_COLOR);
   const width = edges.width ?? EDGE_WIDTH_PX;
@@ -877,6 +1000,7 @@ function edgeHighlight(
   for (const line of [hidden, visible]) {
     line.name = "annotationEdges";
     line.frustumCulled = false;
+    if (follower !== undefined) followGroup(line, follower);
   }
   return [hidden, visible];
 }
@@ -885,6 +1009,7 @@ function faceHighlight(
   faces: AnnotationFaces,
   bias: number,
   clip: AnnotationClipping,
+  follower?: GroupFollower,
 ): THREE.Object3D[] {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute(
@@ -935,6 +1060,11 @@ function faceHighlight(
 
   for (const mesh of [hidden, visible]) {
     mesh.name = "annotationFaces";
+    if (follower !== undefined) {
+      // its bounding sphere is where it was built
+      mesh.frustumCulled = false;
+      followGroup(mesh, follower);
+    }
   }
   return [hidden, visible];
 }
@@ -964,11 +1094,17 @@ class Annotations extends THREE.Group {
     super();
     this.name = "annotations";
     const bias = Math.max(radius, 1e-3) * 2e-3;
+    const followers = followersOf(
+      [...(data.faces ?? []), ...(data.edges ?? [])].map((h) => h.group),
+      groups,
+    );
+    const followerOf = (path: string | undefined) =>
+      path === undefined ? undefined : followers.get(path);
     for (const faces of data.faces ?? []) {
-      this.add(...faceHighlight(faces, bias, clip));
+      this.add(...faceHighlight(faces, bias, clip, followerOf(faces.group)));
     }
     for (const edges of data.edges ?? []) {
-      this.add(...edgeHighlight(edges, bias, clip));
+      this.add(...edgeHighlight(edges, bias, clip, followerOf(edges.group)));
     }
     const overlay =
       (data.dims?.length ?? 0) > 0 ||
@@ -996,8 +1132,8 @@ class Annotations extends THREE.Group {
  * @param center - centre of the model, where the scale bar measures.
  * @param radius - radius of the model, for the depth bias of the highlights.
  * @param clip - the model's clip planes, which clip the highlights too.
- * @param groups - the model's groups by path, which labels may be attached to.
- *   TODO: dimensions and highlights attached to a group; only labels follow one.
+ * @param groups - the model's groups by path, which labels, dimension ends and
+ *   highlights may be attached to.
  */
 function createAnnotations(
   data: AnnotationsData | null | undefined,
