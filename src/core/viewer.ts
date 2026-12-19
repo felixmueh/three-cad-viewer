@@ -3223,8 +3223,8 @@ class Viewer {
    * The host's elements over the view (a panel, a toolbar) that annotation
    * plates must keep out of: the overlay places labels and dimension texts
    * around them. Read for every frame drawn, so a panel that moves or folds is
-   * followed; elements not shown take no room. The view cube is kept out of
-   * always. Null for none.
+   * followed; elements not shown take no room. The view cube, and in glass
+   * mode the tree and the info panel, are kept out of always. Null for none.
    * @public
    */
   setAnnotationKeepOut(elements: (() => Element[]) | null): void {
@@ -3238,6 +3238,13 @@ class Viewer {
     const elements: Element[] = [...(this._annotationKeepOut?.() ?? [])];
     const cube = this.display.viewCube?.element;
     if (cube !== undefined) elements.push(cube);
+    // In glass mode the tree and the info panel float over the view.
+    if (this.display.glass) {
+      for (const name of ["tcv_cad_tree", "tcv_cad_info"]) {
+        const element = this.display.container.getElementsByClassName(name)[0];
+        if (element !== undefined) elements.push(element);
+      }
+    }
     const rects: AnnotationRect[] = [];
     for (const element of elements) {
       const r = element.getBoundingClientRect();
