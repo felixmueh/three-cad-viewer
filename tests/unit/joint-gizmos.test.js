@@ -10,6 +10,8 @@ import {
   jointShape,
   beginDrag,
   dragValue,
+  beginPlaneDrag,
+  planeDragValues,
   toScreen,
 } from "../../src/scene/joint-gizmos.js";
 
@@ -219,5 +221,71 @@ describe("dragging a prismatic joint", () => {
     const down = dragValue(drag, start.x, start.y + 30, cam, SIZE);
     expect(up).toBeGreaterThan(0);
     expect(down).toBeLessThan(0);
+  });
+});
+
+describe("dragging two slides together", () => {
+  const slide = (name, axis, limits = [-50, 50]) =>
+    jointShape(
+      {
+        ...revolute(),
+        name,
+        kind: "prismatic",
+        origin: null,
+        axis,
+        value: 0,
+        limits,
+      },
+      new THREE.Vector3(0, 0, 0),
+    );
+
+  test("the grabbed point follows the mouse in the plane of both axes", () => {
+    const cam = camera([30, -100, 40], [0, 0, 1]);
+    const grab = new THREE.Vector3(0, 0, 0);
+    const start = screenOf([0, 0, 0], cam);
+    const drag = beginPlaneDrag(
+      slide("height", [0, 0, 1]),
+      slide("x", [1, 0, 0]),
+      grab,
+      start.x,
+      start.y,
+      cam,
+      SIZE,
+    );
+    const to = screenOf([7, 0, -4], cam);
+    const [height, x] = planeDragValues(drag, to.x, to.y, cam, SIZE);
+    expect([height, x].map((v) => Number(v.toFixed(3)))).toEqual([-4, 7]);
+  });
+
+  test("each value is clamped to its own limits", () => {
+    const cam = camera([0, -100, 0], [0, 0, 1]);
+    const start = screenOf([0, 0, 0], cam);
+    const drag = beginPlaneDrag(
+      slide("height", [0, 0, 1], [0, 10]),
+      slide("x", [1, 0, 0]),
+      new THREE.Vector3(0, 0, 0),
+      start.x,
+      start.y,
+      cam,
+      SIZE,
+    );
+    const to = screenOf([20, 0, 80], cam);
+    const values = planeDragValues(drag, to.x, to.y, cam, SIZE);
+    expect(values.map((v) => Number(v.toFixed(3)))).toEqual([10, 20]);
+  });
+
+  test("a plane seen edge-on gives no plane drag", () => {
+    const cam = camera([0, 0, 100]); // looking down -z, across the x-z plane
+    const start = screenOf([0, 0, 0], cam);
+    const drag = beginPlaneDrag(
+      slide("height", [0, 0, 1]),
+      slide("x", [1, 0, 0]),
+      new THREE.Vector3(0, 0, 0),
+      start.x,
+      start.y,
+      cam,
+      SIZE,
+    );
+    expect(drag).toBeNull();
   });
 });

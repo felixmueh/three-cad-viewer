@@ -57,6 +57,13 @@ export interface JointGizmo {
    * still drives this joint.
    */
   leader?: string;
+  /**
+   * A prismatic joint's prismatic parent to drag together with it: pressing
+   * on this joint's parts and dragging moves both, the grabbed point
+   * following the mouse in the plane of the two axes. Its handle still
+   * drives this joint alone.
+   */
+  dragWith?: string;
 }
 
 /** What the viewer tells the host. */
@@ -383,6 +390,81 @@ export function beginDrag(
   return drag;
 }
 
+/**
+ * A drag of two prismatic joints at once ({@link JointGizmo.dragWith}): the
+ * mouse ray's point on the plane through the grab point spanned by both
+ * axes, its move from the start split into steps along each axis.
+ */
+export interface PlaneDrag {
+  own: JointShape;
+  partner: JointShape;
+  normal: THREE.Vector3;
+  grab: THREE.Vector3;
+  start: THREE.Vector3;
+}
+
+function onPlaneThrough(
+  normal: THREE.Vector3,
+  point: THREE.Vector3,
+  ray: THREE.Ray,
+): THREE.Vector3 | null {
+  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, point);
+  return ray.intersectPlane(plane, new THREE.Vector3());
+}
+
+/**
+ * Start dragging `own` and `partner` together from `grab`; null when their
+ * axes are parallel or their plane is seen nearly edge-on (then a drag of
+ * `own` alone is the sensible one).
+ */
+export function beginPlaneDrag(
+  own: JointShape,
+  partner: JointShape,
+  grab: THREE.Vector3,
+  x: number,
+  y: number,
+  camera: THREE.Camera,
+  size: ScreenSize,
+): PlaneDrag | null {
+  const normal = own.axis.clone().cross(partner.axis);
+  if (normal.lengthSq() < 1e-6) return null;
+  normal.normalize();
+  const ray = rayAt(x, y, camera, size);
+  if (Math.abs(normal.dot(ray.direction)) < EDGE_ON) return null;
+  const start = onPlaneThrough(normal, grab, ray);
+  if (start === null) return null;
+  return { own, partner, normal, grab: grab.clone(), start };
+}
+
+/** [own value, partner value] for the mouse at the canvas point (x, y), each clamped to its limits. */
+export function planeDragValues(
+  drag: PlaneDrag,
+  x: number,
+  y: number,
+  camera: THREE.Camera,
+  size: ScreenSize,
+): [number, number] {
+  const point =
+    onPlaneThrough(drag.normal, drag.grab, rayAt(x, y, camera, size)) ??
+    drag.start.clone();
+  const moved = point.sub(drag.start);
+  const a = drag.own.axis;
+  const b = drag.partner.axis;
+  const ab = a.dot(b);
+  const along = moved.dot(a);
+  const across = moved.dot(b);
+  const determinant = 1 - ab * ab;
+  const ownStep = (along - ab * across) / determinant;
+  const partnerStep = (across - ab * along) / determinant;
+  return [
+    THREE.MathUtils.clamp(drag.own.value + ownStep, ...drag.own.limits),
+    THREE.MathUtils.clamp(
+      drag.partner.value + partnerStep,
+      ...drag.partner.limits,
+    ),
+  ];
+}
+
 /** The joint value for the mouse at the canvas point (x, y), clamped to the limits. */
 export function dragValue(
   drag: JointDrag,
@@ -469,6 +551,8 @@ interface Press {
   camera: THREE.Camera;
   size: ScreenSize;
   drag: JointDrag | null;
+  /** A drag of the driven joint together with its `dragWith` partner; null: the driven joint alone. */
+  plane: PlaneDrag | null;
 }
 
 /**
@@ -813,6 +897,7 @@ export class JointGizmoController {
       camera: freezeCamera(camera),
       size: { width: rect.width, height: rect.height },
       drag: null,
+      plane: null,
     };
     this.lastPointer = { x: event.clientX, y: event.clientY, inside: true };
     window.addEventListener("pointermove", this.onPressMove, true);
@@ -846,9 +931,41 @@ export class JointGizmoController {
         press.camera,
         press.size,
       );
+      const partner =
+        gizmo.dragWith === undefined ? null : this.gizmoNamed(gizmo.dragWith);
+      // A press on a part (not the handle) drags the partner too.
+      if (
+        partner !== null &&
+        press.select !== undefined &&
+        gizmo.kind === "prismatic" &&
+        partner.kind === "prismatic"
+      ) {
+        press.plane = beginPlaneDrag(
+          jointShape(gizmo, press.grab),
+          jointShape(partner, press.grab),
+          press.grab,
+          press.startX - rect.left,
+          press.startY - rect.top,
+          press.camera,
+          press.size,
+        );
+      }
       if (press.select !== undefined) this.select(press.select);
       this.host.canvas.style.cursor = "grabbing";
       this.callbacks?.onDragStart?.(press.driven);
+    }
+    if (press.plane !== null) {
+      const [own, partner] = planeDragValues(
+        press.plane,
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+        press.camera,
+        press.size,
+      );
+      this.callbacks?.onDrag(press.plane.partner.name, partner);
+      this.callbacks?.onDrag(press.driven, own);
+      this.layout();
+      return;
     }
     const value = dragValue(
       press.drag,
@@ -900,6 +1017,11 @@ export class JointGizmoController {
     window.removeEventListener("pointercancel", this.onPressCancel, true);
     window.removeEventListener("keydown", this.onPressKey, true);
     if (press.drag !== null && press.driven !== null) {
+      if (cancelled && press.plane !== null)
+        this.callbacks?.onDrag(
+          press.plane.partner.name,
+          press.plane.partner.value,
+        );
       if (cancelled)
         this.callbacks?.onDrag(press.driven, press.drag.startValue);
       this.callbacks?.onDragEnd?.(press.driven, cancelled);
