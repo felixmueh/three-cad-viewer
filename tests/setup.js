@@ -99,6 +99,7 @@ const mockCanvas2DContext = {
   clip: vi.fn(),
   isPointInPath: vi.fn(),
   isPointInStroke: vi.fn(),
+  setLineDash: vi.fn(),
   measureText: vi.fn(() => ({ width: 0 })),
   canvas: null,
 };

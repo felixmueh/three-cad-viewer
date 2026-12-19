@@ -241,6 +241,102 @@ export interface AnnotationsData {
   text_scale?: number | undefined;
   /** Pictures and texts pinned to the view. */
   hud?: AnnotationHud[] | undefined;
+  /** 2D drawings on planes of the model. */
+  drawings?: AnnotationDrawing[] | undefined;
+}
+
+/** A line of a drawing through model points, in screen pixels' width and dash. */
+export interface DrawingPath {
+  points: Point3[];
+  color?: string | undefined;
+  width?: number | undefined;
+  dash?: number[] | undefined;
+  closed?: boolean | undefined;
+  arrow?: "end" | "start" | "both" | undefined;
+  /** Filled see-through with this colour (closed paths). */
+  fill?: string | undefined;
+}
+
+/** A text of a drawing, centred on a model point. */
+export interface DrawingText {
+  at: Point3;
+  text: string;
+  color?: string | undefined;
+}
+
+export type DrawingItem = DrawingPath | DrawingText;
+
+/** A drawing at samples of joints' values, as `AnnotationTable`; read between the samples. */
+export interface DrawingTable {
+  joints: string[];
+  axes: [number, number, number][];
+  frames: DrawingItem[][];
+}
+
+/**
+ * The lines and texts of a 2D explanation (a lever arm, an angle, a force),
+ * drawn over the model from any side. ocp_viewer's `Drawing` makes them from
+ * items on a plane.
+ */
+export interface AnnotationDrawing {
+  items: DrawingItem[];
+  /** The group the drawing rides on, as a label's `group`. */
+  group?: string | undefined;
+  /** The drawing as a function of joints: drawn at the joints' values. */
+  table?: DrawingTable | undefined;
+}
+
+/**
+ * Where the joints' `values` fall in a table over them: the samples around
+ * them with their weights (multilinear), and the nearest sample; undefined
+ * when a joint's value is not known or the table holds `count` values that do
+ * not fit its axes.
+ */
+function tableCell(
+  joints: string[],
+  axes: [number, number, number][],
+  count: number,
+  values: Record<string, number>,
+):
+  | { corners: { index: number; weight: number }[]; nearest: number }
+  | undefined {
+  // Each joint's place on its axis, as a sample index with a fraction.
+  const places: number[] = [];
+  for (let i = 0; i < joints.length; i++) {
+    const value = values[joints[i]];
+    const axis = axes[i];
+    if (value === undefined || axis === undefined) return undefined;
+    const [lo, hi, n] = axis;
+    const t = n <= 1 || hi === lo ? 0 : ((value - lo) / (hi - lo)) * (n - 1);
+    places.push(Math.min(Math.max(t, 0), Math.max(n - 1, 0)));
+  }
+  const strides: number[] = [];
+  let stride = 1;
+  for (let i = axes.length - 1; i >= 0; i--) {
+    strides[i] = stride;
+    stride *= axes[i][2];
+  }
+  if (count !== stride) return undefined;
+  const nearest = places.reduce(
+    (sum, t, i) => sum + Math.round(t) * strides[i],
+    0,
+  );
+  // The corners of the cell around the place, weighted.
+  const corners: { index: number; weight: number }[] = [];
+  for (let corner = 0; corner < 1 << places.length; corner++) {
+    let weight = 1;
+    let index = 0;
+    for (let i = 0; i < places.length; i++) {
+      const n = axes[i][2];
+      const low = Math.min(Math.floor(places[i]), Math.max(n - 2, 0));
+      const f = places[i] - low;
+      const up = (corner >> i) & 1;
+      weight *= up ? f : 1 - f;
+      index += Math.min(low + up, n - 1) * strides[i];
+    }
+    if (weight !== 0) corners.push({ index, weight });
+  }
+  return { corners, nearest };
 }
 
 /**
@@ -252,46 +348,56 @@ export function tableAt(
   table: AnnotationTable,
   values: Record<string, number>,
 ): number | string | undefined {
-  // Each joint's place on its axis, as a sample index with a fraction.
-  const places: number[] = [];
-  for (let i = 0; i < table.joints.length; i++) {
-    const value = values[table.joints[i]];
-    const axis = table.axes[i];
-    if (value === undefined || axis === undefined) return undefined;
-    const [lo, hi, n] = axis;
-    const t = n <= 1 || hi === lo ? 0 : ((value - lo) / (hi - lo)) * (n - 1);
-    places.push(Math.min(Math.max(t, 0), Math.max(n - 1, 0)));
-  }
-  const strides: number[] = [];
-  let stride = 1;
-  for (let i = table.axes.length - 1; i >= 0; i--) {
-    strides[i] = stride;
-    stride *= table.axes[i][2];
-  }
-  if (table.values.length !== stride) return undefined;
-  if (typeof table.values[0] === "string") {
-    const index = places.reduce(
-      (sum, t, i) => sum + Math.round(t) * strides[i],
-      0,
-    );
-    return table.values[index];
-  }
-  // Multilinear: the corners of the cell around the place, weighted.
-  let sum = 0;
-  for (let corner = 0; corner < 1 << places.length; corner++) {
-    let weight = 1;
-    let index = 0;
-    for (let i = 0; i < places.length; i++) {
-      const n = table.axes[i][2];
-      const low = Math.min(Math.floor(places[i]), Math.max(n - 2, 0));
-      const f = places[i] - low;
-      const up = (corner >> i) & 1;
-      weight *= up ? f : 1 - f;
-      index += Math.min(low + up, n - 1) * strides[i];
-    }
-    if (weight !== 0) sum += weight * (table.values[index] as number);
-  }
-  return sum;
+  const cell = tableCell(table.joints, table.axes, table.values.length, values);
+  if (cell === undefined) return undefined;
+  if (typeof table.values[0] === "string") return table.values[cell.nearest];
+  return cell.corners.reduce(
+    (sum, { index, weight }) => sum + weight * (table.values[index] as number),
+    0,
+  );
+}
+
+/** Whether two frames of a drawing have the same items, point for point, so one can be read between them. */
+function sameShape(a: DrawingItem[], b: DrawingItem[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((item, i) => {
+      const other = b[i];
+      return "points" in item
+        ? "points" in other && other.points.length === item.points.length
+        : !("points" in other);
+    })
+  );
+}
+
+/**
+ * A drawing at the joints' `values`: its points read between the samples
+ * when the frames around agree item for item, else the nearest frame; texts
+ * from the nearest. Undefined when a joint's value is not known.
+ */
+export function framesAt(
+  table: DrawingTable,
+  values: Record<string, number>,
+): DrawingItem[] | undefined {
+  const cell = tableCell(table.joints, table.axes, table.frames.length, values);
+  if (cell === undefined) return undefined;
+  const nearest = table.frames[cell.nearest];
+  const frames = cell.corners.map(({ index }) => table.frames[index]);
+  if (!frames.every((frame) => sameShape(frame, nearest))) return nearest;
+  return nearest.map((item, i) => {
+    if (!("points" in item)) return item;
+    const points = item.points.map((_, k) => {
+      const p: Point3 = [0, 0, 0];
+      cell.corners.forEach(({ weight }, c) => {
+        const q = (frames[c][i] as DrawingPath).points[k];
+        p[0] += weight * q[0];
+        p[1] += weight * q[1];
+        p[2] += weight * q[2];
+      });
+      return p;
+    });
+    return { ...item, points };
+  });
 }
 
 // =============================================================================
@@ -299,6 +405,11 @@ export function tableAt(
 // =============================================================================
 
 const DIM_COLOR = "#d9480f";
+const DRAWING_COLOR = "#1d3557";
+/** How see-through a drawing's fill is. */
+const DRAWING_FILL_ALPHA = 0.3;
+/** How see-through the backing of a drawing's text is. */
+const DRAWING_TEXT_BACKING_ALPHA = 0.85;
 const LABEL_COLOR = "#1f1f1f";
 const HIGHLIGHT_COLOR = "#ff00aa";
 const FONT_FAMILY =
@@ -636,6 +747,7 @@ class AnnotationOverlay extends THREE.Mesh<
         ...(data.labels ?? []).map((label) => label.group),
         ...(data.dims ?? []).flatMap((dim) => dim.groups ?? []),
         ...(data.hud ?? []).map((hud) => hud.group),
+        ...(data.drawings ?? []).map((drawing) => drawing.group),
       ],
       groups,
     );
@@ -833,6 +945,10 @@ class AnnotationOverlay extends THREE.Mesh<
         },
       ];
     });
+    // Drawings first: lines on the model, under every plate.
+    for (const drawing of this.data.drawings ?? []) {
+      this.drawDrawing(drawing, project);
+    }
     if (this.data.caption) this.drawCaption(this.data.caption);
     if (this.data.scale_bar) this.drawScaleBar(camera, width, height);
     // The HUD next, in its corners: labels find room around it.
@@ -863,6 +979,8 @@ class AnnotationOverlay extends THREE.Mesh<
     points: ScreenPoint[],
     color: string,
     lineWidth: number = LINE_PX,
+    dash: number[] = [],
+    closed: boolean = false,
   ): void {
     const ctx = this.ctx;
     ctx.lineCap = "round";
@@ -874,10 +992,14 @@ class AnnotationOverlay extends THREE.Mesh<
       ctx.beginPath();
       ctx.moveTo(points[0].x, points[0].y);
       for (const p of points.slice(1)) ctx.lineTo(p.x, p.y);
+      if (closed) ctx.closePath();
       ctx.strokeStyle = style;
       ctx.lineWidth = lineWidth + extra;
+      // The halo is solid, so a dashed line reads as one on any background.
+      ctx.setLineDash(style === HALO ? [] : dash);
       ctx.stroke();
     }
+    ctx.setLineDash([]);
   }
 
   /** An arrowhead with its tip at `tip`, pointing along the unit vector (ux, uy). */
@@ -1004,6 +1126,86 @@ class AnnotationOverlay extends THREE.Mesh<
   }
 
   // --------------------------------------------------------------- annotations
+
+  /** A drawing's lines now, its texts as plates' text: at the joints' values, moved with its group. */
+  private drawDrawing(
+    drawing: AnnotationDrawing,
+    project: (p: Point3) => ScreenPoint | null,
+  ): void {
+    const items =
+      (drawing.table && framesAt(drawing.table, this.values())) ??
+      drawing.items;
+    const follower =
+      drawing.group === undefined
+        ? undefined
+        : this.followers.get(drawing.group);
+    const move = follower?.move();
+    const onScreen = (p: Point3) =>
+      project(move === undefined ? p : moved(p, move));
+    const ctx = this.ctx;
+    for (const item of items) {
+      const color = item.color ?? DRAWING_COLOR;
+      if (!("points" in item)) {
+        const at = onScreen(item.at);
+        if (at === null) continue;
+        const { w, h } = this.plateSize(item.text);
+        this.placed.push({ x: at.x - w / 2, y: at.y - h / 2, w, h });
+        this.plates.push(() => this.haloText(at, item.text, color));
+        continue;
+      }
+      const points = item.points.map(onScreen);
+      if (points.length < 2 || points.some((p) => p === null)) continue;
+      const screen = points as ScreenPoint[];
+      if (item.fill !== undefined && item.closed) {
+        ctx.beginPath();
+        ctx.moveTo(screen[0].x, screen[0].y);
+        for (const p of screen.slice(1)) ctx.lineTo(p.x, p.y);
+        ctx.closePath();
+        ctx.globalAlpha = DRAWING_FILL_ALPHA;
+        ctx.fillStyle = item.fill;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      this.stroke(
+        screen,
+        color,
+        item.width ?? LINE_PX,
+        item.dash ?? [],
+        item.closed === true,
+      );
+      const head = (from: number, step: number) => {
+        // Along the last segment of some length, so a doubled point is no direction.
+        for (let i = from + step; i >= 0 && i < screen.length; i += step) {
+          const dx = screen[from].x - screen[i].x;
+          const dy = screen[from].y - screen[i].y;
+          const l = Math.hypot(dx, dy);
+          if (l > 0.5) {
+            this.arrow(screen[from], dx / l, dy / l, color);
+            return;
+          }
+        }
+      };
+      if (item.arrow === "end" || item.arrow === "both") {
+        head(screen.length - 1, -1);
+      }
+      if (item.arrow === "start" || item.arrow === "both") head(0, 1);
+    }
+  }
+
+  /** A text on a light backing without a border, centred on `at`: lines under it do not show through. */
+  private haloText(at: ScreenPoint, text: string, color: string): void {
+    const ctx = this.ctx;
+    const { w, h } = this.plateSize(text);
+    ctx.globalAlpha = DRAWING_TEXT_BACKING_ALPHA;
+    ctx.fillStyle = PLATE_FILL;
+    ctx.fillRect(at.x - w / 2, at.y - h / 2, w, h);
+    ctx.globalAlpha = 1;
+    ctx.font = this.font();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = color;
+    ctx.fillText(text, at.x, at.y + 0.5);
+  }
 
   /** The ends of a dimension line on screen, moved by its offset. */
   private dimEnds(
@@ -1825,7 +2027,8 @@ class Annotations extends THREE.Group {
       (data.labels?.length ?? 0) > 0 ||
       Boolean(data.caption) ||
       Boolean(data.scale_bar) ||
-      (data.hud?.length ?? 0) > 0;
+      (data.hud?.length ?? 0) > 0 ||
+      (data.drawings?.length ?? 0) > 0;
     if (overlay) {
       this.add(
         new AnnotationOverlay(data, center, groups, keepOut, values, onChange),
