@@ -22,6 +22,7 @@ import { AxesHelper } from "../scene/axes.js";
 import { OrientationMarker } from "../scene/orientation.js";
 import { PivotMarker } from "../scene/pivot-marker.js";
 import { createAnnotations, edgeHighlight } from "../scene/annotations.js";
+import type { Rect as AnnotationRect } from "../scene/annotations.js";
 import { TreeView, States } from "../ui/treeview.js";
 import { ContextMenu } from "../ui/context-menu.js";
 import { SplitDivider } from "../ui/split-divider.js";
@@ -591,6 +592,8 @@ class Viewer {
   /** Starts the render loop again when the moving groups' pause ends. */
   private _movesResumeTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** The host's elements annotation plates keep out of, see {@link setAnnotationKeepOut}. */
+  private _annotationKeepOut: (() => Element[]) | null = null;
   /** The model's group poses, see {@link setGroupPoses}; null until set. */
   private _poses: GroupPoses | null = null;
   /** Why the poses are held back, see {@link groupPosesPausedBy}. */
@@ -2146,6 +2149,7 @@ class Viewer {
         intersection: () => this.state.get("clipIntersection") === true,
       },
       nestedGroup.groups,
+      () => this._annotationKeepOutRects(),
     );
     if (annotations !== null) scene.add(annotations);
 
@@ -3213,6 +3217,39 @@ class Viewer {
    */
   groupPosesPausedBy(): GroupPosesPause | null {
     return this._posesPause;
+  }
+
+  /**
+   * The host's elements over the view (a panel, a toolbar) that annotation
+   * plates must keep out of: the overlay places labels and dimension texts
+   * around them. Read for every frame drawn, so a panel that moves or folds is
+   * followed; elements not shown take no room. The view cube is kept out of
+   * always. Null for none.
+   * @public
+   */
+  setAnnotationKeepOut(elements: (() => Element[]) | null): void {
+    this._annotationKeepOut = elements;
+    if (this._rendered) this.update(true, false);
+  }
+
+  /** The areas plates keep out of, in CSS pixels of the canvas. */
+  private _annotationKeepOutRects(): AnnotationRect[] {
+    const canvas = this.renderer.domElement.getBoundingClientRect();
+    const elements: Element[] = [...(this._annotationKeepOut?.() ?? [])];
+    const cube = this.display.viewCube?.element;
+    if (cube !== undefined) elements.push(cube);
+    const rects: AnnotationRect[] = [];
+    for (const element of elements) {
+      const r = element.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      rects.push({
+        x: r.left - canvas.left,
+        y: r.top - canvas.top,
+        w: r.width,
+        h: r.height,
+      });
+    }
+    return rects;
   }
 
   /**

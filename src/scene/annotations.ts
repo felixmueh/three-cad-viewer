@@ -52,7 +52,29 @@ export interface AnnotationLabel {
    * `labelNote` for the group, the label shows that note after its text.
    */
   group?: string | undefined;
+  /**
+   * The overlay places the plate itself, beside the model with a leader line
+   * to `at`, clear of other plates, leaders and dimensions and inside the
+   * frame, for the camera and window of each frame: "auto", or the side of
+   * `at` it prefers ("up", "up-right", "right", ... "up-left"), which it leaves
+   * only when the plate does not fit there. Ignored when `leader` is given.
+   */
+  place?: LabelPlace | undefined;
+  /** Factor on the leader's length for `place` (default 1). */
+  distance?: number | undefined;
 }
+
+/** Where a placed label's plate goes, see {@link AnnotationLabel.place}. */
+export type LabelPlace =
+  | "auto"
+  | "up"
+  | "up-right"
+  | "right"
+  | "down-right"
+  | "down"
+  | "down-left"
+  | "left"
+  | "up-left";
 
 /** Edges to highlight, as segment pairs: [x0,y0,z0, x1,y1,z1, ...]. */
 export interface AnnotationEdges {
@@ -185,7 +207,7 @@ interface ScreenPoint {
   y: number;
 }
 
-interface Rect {
+export interface Rect {
   x: number;
   y: number;
   w: number;
@@ -194,6 +216,166 @@ interface Rect {
 
 /** Room kept between two plates, in pixels. */
 const PLATE_MARGIN = 3;
+
+// =============================================================================
+// Placing a label's plate
+// =============================================================================
+
+/**
+ * Where a plate may go around its point: one of DIRECTIONS (angles on screen,
+ * y down, 0 = right) at one of the GAPS (pixels from the point to the
+ * plate's edge, times the label's `distance`). Every candidate is scored, and
+ * the cheapest that breaks no hard rule wins.
+ */
+const DIRECTIONS = 16;
+const GAPS = [26, 40, 58, 82, 112, 150, 200, 270];
+
+/** The screen angle of each side a label may ask for (y down). */
+const SIDE_ANGLES: Record<Exclude<LabelPlace, "auto">, number> = {
+  right: 0,
+  "down-right": Math.PI / 4,
+  down: Math.PI / 2,
+  "down-left": (3 * Math.PI) / 4,
+  left: Math.PI,
+  "up-left": (-3 * Math.PI) / 4,
+  up: -Math.PI / 2,
+  "up-right": -Math.PI / 4,
+};
+
+/**
+ * The costs of a candidate, in units of "one model-covering plate". Covering
+ * the model (the parts' boxes on screen) is what a placed label is for not
+ * doing; crossing another plate's leader or a dimension line is almost as bad;
+ * length and turning away from the preferred side only break ties. A side the
+ * author asked for weighs more than the side away from the model's centre,
+ * which is only a default.
+ */
+const COST = {
+  cover: 10,
+  crossing: 6,
+  /** per GAPS[0] of leader beyond the first */
+  length: 0.35,
+  /** per radian from the preferred side, asked for or by default */
+  turnAsked: 4,
+  turnDefault: 1.2,
+  /** hard rules, when no candidate keeps them all */
+  outside: 60,
+  overlap: 40,
+};
+
+/**
+ * A candidate kept from the last frame wins unless another is cheaper by this
+ * much: a plate keeps its place while the camera turns, until it fails.
+ */
+const KEEP_MARGIN = 2.5;
+
+/** A placed label's choice, kept from frame to frame. */
+interface Placement {
+  direction: number;
+  gap: number;
+}
+
+/** A part on screen: the convex outline of its box's corners, and the rectangle around it. */
+interface PartOutline {
+  hull: ScreenPoint[];
+  rect: Rect;
+}
+
+/** The convex hull of points, counter-clockwise on screen (Andrew's monotone chain). */
+function convexHull(points: ScreenPoint[]): ScreenPoint[] {
+  const sorted = [...points].sort((p, q) => p.x - q.x || p.y - q.y);
+  if (sorted.length < 3) return sorted;
+  const cross = (o: ScreenPoint, a: ScreenPoint, b: ScreenPoint) =>
+    (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower: ScreenPoint[] = [];
+  for (const p of sorted) {
+    while (
+      lower.length >= 2 &&
+      cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0
+    )
+      lower.pop();
+    lower.push(p);
+  }
+  const upper: ScreenPoint[] = [];
+  for (const p of sorted.reverse()) {
+    while (
+      upper.length >= 2 &&
+      cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0
+    )
+      upper.pop();
+    upper.push(p);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+/** Whether `p` is inside the convex polygon `hull` (either winding). */
+function insideHull(p: ScreenPoint, hull: ScreenPoint[]): boolean {
+  if (hull.length < 3) return false;
+  let sign = 0;
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i];
+    const b = hull[(i + 1) % hull.length];
+    const c = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    if (c === 0) continue;
+    if (sign === 0) sign = Math.sign(c);
+    else if (Math.sign(c) !== sign) return false;
+  }
+  return true;
+}
+
+/**
+ * The share of a plate that covers parts: the plate is sampled on a grid of
+ * COVER_SAMPLES points, each tested against the parts' outlines. A part's box
+ * outline is rough (a flat plate seen at a slant fills it), but far tighter than
+ * the rectangle around it, which covers empty corners.
+ */
+const COVER_SAMPLES = [5, 3];
+function coverOf(r: Rect, parts: PartOutline[]): number {
+  const near = parts.filter((part) => sharedArea(r, part.rect) > 0);
+  if (near.length === 0) return 0;
+  const [nx, ny] = COVER_SAMPLES;
+  let covered = 0;
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < ny; j++) {
+      const p = {
+        x: r.x + ((i + 0.5) / nx) * r.w,
+        y: r.y + ((j + 0.5) / ny) * r.h,
+      };
+      if (near.some((part) => insideHull(p, part.hull))) covered += 1;
+    }
+  }
+  return covered / (nx * ny);
+}
+
+/** The area two rectangles share. */
+function sharedArea(a: Rect, b: Rect): number {
+  return (
+    Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+    Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+  );
+}
+
+/** Whether two segments cross (touching ends do not count). */
+function segmentsCross(
+  a: ScreenPoint,
+  b: ScreenPoint,
+  c: ScreenPoint,
+  d: ScreenPoint,
+): boolean {
+  const side = (p: ScreenPoint, q: ScreenPoint, r: ScreenPoint) =>
+    (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const d1 = side(c, d, a);
+  const d2 = side(c, d, b);
+  const d3 = side(a, b, c);
+  const d4 = side(a, b, d);
+  return d1 * d2 < 0 && d3 * d4 < 0;
+}
+
+/** The smallest turn between two angles, 0 to π. */
+function turnBetween(a: number, b: number): number {
+  const d = Math.abs(a - b) % (2 * Math.PI);
+  return d > Math.PI ? 2 * Math.PI - d : d;
+}
 
 /** A dimension line on screen, which plates keep clear of. */
 interface Segment {
@@ -250,6 +432,26 @@ class AnnotationOverlay extends THREE.Mesh<
   private readonly center: THREE.Vector3;
   /** The groups labels and dimension ends are attached to, by path. */
   private readonly followers: Map<string, GroupFollower>;
+  /**
+   * The model's leaves with their boxes as built, which placed labels keep
+   * their plates off: a box on screen is a rough outline of its part, but one
+   * that is cheap to find for every frame.
+   */
+  private readonly parts: { follower: GroupFollower; box: THREE.Box3 }[];
+  /** The model's parts on screen in the frame being drawn. */
+  private partOutlines: PartOutline[] = [];
+  /**
+   * The areas of the view the host's own panels and the view cube cover, in
+   * CSS pixels of the canvas, which no plate goes into; see
+   * `Viewer.setAnnotationKeepOut`.
+   */
+  private readonly keepOut: () => Rect[];
+  /** Each placed label's choice in the last frame, by label. */
+  private readonly placements = new Map<AnnotationLabel, Placement>();
+  /** The leader lines of the frame being drawn. */
+  private leaders: Segment[] = [];
+  /** The keep-out areas of the frame being drawn. */
+  private keptOut: Rect[] = [];
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly texture: THREE.CanvasTexture;
@@ -265,6 +467,7 @@ class AnnotationOverlay extends THREE.Mesh<
     data: AnnotationsData,
     center: THREE.Vector3,
     groups: Record<string, THREE.Object3D>,
+    keepOut: () => Rect[] = () => [],
   ) {
     const canvas = document.createElement("canvas");
     canvas.width = 2;
@@ -299,6 +502,7 @@ class AnnotationOverlay extends THREE.Mesh<
     this.frustumCulled = false;
     this.renderOrder = RENDER_ORDER + 10;
     this.data = data;
+    this.keepOut = keepOut;
     this.center = center.clone();
     // The groups are where they are as built: the model has just been made.
     this.followers = followersOf(
@@ -308,6 +512,17 @@ class AnnotationOverlay extends THREE.Mesh<
       ],
       groups,
     );
+    // Leaves only: a group's box would cover its parts and the room between.
+    const nodes = new Set(Object.values(groups));
+    this.parts = (data.labels ?? []).some((label) => this.isPlaced(label))
+      ? Object.values(groups)
+          .filter((group) => !group.children.some((child) => nodes.has(child)))
+          .map((group) => ({
+            follower: new GroupFollower(group),
+            box: new THREE.Box3().setFromObject(group),
+          }))
+          .filter(({ box }) => !box.isEmpty())
+      : [];
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d")!;
     this.texture = texture;
@@ -333,12 +548,26 @@ class AnnotationOverlay extends THREE.Mesh<
     if (width < 1 || height < 1) return;
 
     camera.updateMatrixWorld();
+    // The host's panels cover the live view only: a capture of another size
+    // (a screenshot with a camera of its own) has none over it.
+    const canvas = renderer.domElement as HTMLCanvasElement | undefined;
+    this.keptOut =
+      canvas !== undefined &&
+      canvas.clientWidth === width &&
+      canvas.clientHeight === height
+        ? this.keepOut()
+        : [];
     const groupPlaces: (number | string)[] = [];
     for (const { group } of this.followers.values()) {
       group.updateWorldMatrix(true, false);
       groupPlaces.push(...group.matrixWorld.elements);
       // A loop that stops with the group at rest changes no place, only the note.
       groupPlaces.push(String(group.userData[LABEL_NOTE_KEY] ?? ""));
+    }
+    // Placed labels keep off every part: a part that moves may move them.
+    for (const { follower } of this.parts) {
+      follower.group.updateWorldMatrix(true, false);
+      groupPlaces.push(...follower.group.matrixWorld.elements);
     }
     const signature = [
       width,
@@ -347,6 +576,7 @@ class AnnotationOverlay extends THREE.Mesh<
       ...camera.matrixWorld.elements,
       ...camera.projectionMatrix.elements,
       ...groupPlaces,
+      ...this.keptOut.flatMap((r) => [r.x, r.y, r.w, r.h].map(Math.round)),
     ].join(",");
     if (signature === this.signature) return;
     this.signature = signature;
@@ -389,10 +619,62 @@ class AnnotationOverlay extends THREE.Mesh<
     return { x: ((_v.x + 1) / 2) * width, y: ((1 - _v.y) / 2) * height };
   }
 
+  /** Whether the overlay places the label's plate itself. */
+  private isPlaced(label: AnnotationLabel): boolean {
+    return label.place !== undefined && label.leader == null;
+  }
+
+  /** The model's parts on screen, each the outline of its box's corners. */
+  private partsOnScreen(
+    project: (p: Point3) => ScreenPoint | null,
+  ): PartOutline[] {
+    const outlines: PartOutline[] = [];
+    const corner = new THREE.Vector3();
+    for (const { follower, box } of this.parts) {
+      const move = follower.move();
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      let seen = true;
+      const corners: ScreenPoint[] = [];
+      for (let i = 0; i < 8; i++) {
+        corner
+          .set(
+            i & 1 ? box.max.x : box.min.x,
+            i & 2 ? box.max.y : box.min.y,
+            i & 4 ? box.max.z : box.min.z,
+          )
+          .applyMatrix4(move);
+        const p = project(corner.toArray());
+        if (p === null) {
+          seen = false;
+          break;
+        }
+        corners.push(p);
+        x0 = Math.min(x0, p.x);
+        y0 = Math.min(y0, p.y);
+        x1 = Math.max(x1, p.x);
+        y1 = Math.max(y1, p.y);
+      }
+      if (seen) {
+        outlines.push({
+          hull: convexHull(corners),
+          rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 },
+        });
+      }
+    }
+    return outlines;
+  }
+
   private draw(camera: THREE.Camera, width: number, height: number): void {
     const project = (p: Point3) => this.project(p, camera, width, height);
-    this.placed = [];
+    // Every plate keeps out of the host's panels as out of another plate.
+    this.placed = this.keptOut.map((r) => ({ ...r }));
     this.plates = [];
+    this.leaders = [];
+    this.partOutlines =
+      this.parts.length > 0 ? this.partsOnScreen(project) : [];
     const dims = (this.data.dims ?? []).map((dim) => this.dimNow(dim));
     this.segments = dims.flatMap((dim, i) => {
       const ends = this.dimEnds(dim, project);
@@ -414,10 +696,18 @@ class AnnotationOverlay extends THREE.Mesh<
     if (this.data.caption) this.drawCaption(this.data.caption);
     if (this.data.scale_bar) this.drawScaleBar(camera, width, height);
     // Labels first: they mark a point and move only when they must; a
-    // dimension's text has more places to go.
-    for (const label of this.data.labels ?? []) {
+    // dimension's text has more places to go. Of the labels, those whose
+    // author said where go first, and those the overlay places find room
+    // around them.
+    const labels = this.data.labels ?? [];
+    for (const label of labels.filter((label) => !this.isPlaced(label))) {
       this.drawLabel(this.labelNow(label), project);
     }
+    for (const label of labels.filter((label) => this.isPlaced(label))) {
+      this.drawPlacedLabel(label, project, width, height);
+    }
+    // A dimension's text keeps off the leaders too.
+    this.segments.push(...this.leaders);
     dims.forEach((dim, i) => this.drawDim(dim, i, project));
     for (const plate of this.plates) plate();
   }
@@ -801,6 +1091,121 @@ class AnnotationOverlay extends THREE.Mesh<
     this.queuePlate(placed, label.text, color, border);
   }
 
+  /**
+   * A label whose plate the overlay places: beside the model, with a leader
+   * line to its point, clear of the plates, leaders and dimension lines drawn
+   * so far, and inside the frame. See DIRECTIONS, COST and KEEP_MARGIN.
+   */
+  private drawPlacedLabel(
+    source: AnnotationLabel,
+    project: (p: Point3) => ScreenPoint | null,
+    width: number,
+    height: number,
+  ): void {
+    const label = this.labelNow(source);
+    const color = label.color ?? LABEL_COLOR;
+    const at = project(label.at);
+    if (at === null) return;
+    const { w, h } = this.plateSize(label.text);
+    const factor = label.distance ?? 1;
+
+    // The side it prefers: the one asked for, else away from the model's
+    // centre on screen, so plates fan out around the model.
+    const asked = label.place !== undefined && label.place !== "auto";
+    let preferred: number;
+    if (asked) {
+      preferred = SIDE_ANGLES[label.place as keyof typeof SIDE_ANGLES];
+    } else {
+      const c = project([this.center.x, this.center.y, this.center.z]);
+      const dx = c === null ? 0 : at.x - c.x;
+      const dy = c === null ? 0 : at.y - c.y;
+      preferred = Math.hypot(dx, dy) < 1 ? -Math.PI / 4 : Math.atan2(dy, dx);
+    }
+
+    const rectAt = (direction: number, gap: number): Rect => {
+      const angle = (2 * Math.PI * direction) / DIRECTIONS;
+      const ux = Math.cos(angle);
+      const uy = Math.sin(angle);
+      // from the point to the plate's centre: the gap, then half the plate
+      // across in that direction (the rectangle's support)
+      const reach =
+        GAPS[gap] * factor + (Math.abs(ux) * w + Math.abs(uy) * h) / 2;
+      return {
+        x: at.x + ux * reach - w / 2 - PLATE_MARGIN,
+        y: at.y + uy * reach - h / 2 - PLATE_MARGIN,
+        w: w + 2 * PLATE_MARGIN,
+        h: h + 2 * PLATE_MARGIN,
+      };
+    };
+
+    // What a candidate costs, and whether it breaks a hard rule (outside the
+    // frame, over another plate).
+    const score = (direction: number, gap: number) => {
+      const r = rectAt(direction, gap);
+      const area = r.w * r.h;
+      const centre = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+      const cover = coverOf(r, this.partOutlines);
+      let crossings = 0;
+      for (const seg of [...this.segments, ...this.leaders]) {
+        if (segmentHitsRect(seg.a, seg.b, r)) crossings += 1;
+        else if (segmentsCross(at, centre, seg.a, seg.b)) crossings += 1;
+      }
+      for (const plate of this.placed) {
+        if (segmentHitsRect(at, centre, plate)) crossings += 1;
+      }
+      const overlap =
+        this.placed.reduce((sum, plate) => sum + sharedArea(r, plate), 0) /
+        area;
+      const outside =
+        1 -
+        sharedArea(r, { x: 0, y: 0, w: width, h: height }) / Math.max(area, 1);
+      const angle = (2 * Math.PI * direction) / DIRECTIONS;
+      const cost =
+        COST.cover * cover +
+        COST.crossing * crossings +
+        COST.length * ((GAPS[gap] - GAPS[0]) / GAPS[0]) +
+        (asked ? COST.turnAsked : COST.turnDefault) *
+          turnBetween(angle, preferred) +
+        COST.outside * outside +
+        COST.overlap * overlap;
+      return { cost, hard: outside > 1e-6 || overlap > 0 };
+    };
+
+    let best: (Placement & { cost: number; hard: boolean }) | null = null;
+    for (let direction = 0; direction < DIRECTIONS; direction++) {
+      for (let gap = 0; gap < GAPS.length; gap++) {
+        const s = score(direction, gap);
+        if (
+          best === null ||
+          (best.hard && !s.hard) ||
+          (best.hard === s.hard && s.cost < best.cost)
+        ) {
+          best = { direction, gap, ...s };
+        }
+      }
+    }
+    // Keep last frame's choice while it breaks no hard rule and costs not much
+    // more: no jitter while the camera turns.
+    const last = this.placements.get(source);
+    let chosen: Placement = best!;
+    if (last !== undefined) {
+      const s = score(last.direction, last.gap);
+      if (!s.hard && s.cost <= best!.cost + KEEP_MARGIN) chosen = last;
+    }
+    this.placements.set(source, {
+      direction: chosen.direction,
+      gap: chosen.gap,
+    });
+
+    const r = rectAt(chosen.direction, chosen.gap);
+    this.placed.push(r);
+    const centre = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+    this.leaders.push({ a: at, b: centre, owner: -2 });
+    this.stroke([at, centre], color, 1.5);
+    this.dot(at, color);
+    this.queuePlate(centre, label.text, color, color);
+  }
+
   private drawCaption(text: string): void {
     const { w, h } = this.plateSize(text);
     this.placed.push({ x: 12, y: 12, w, h });
@@ -1090,6 +1495,7 @@ class Annotations extends THREE.Group {
     radius: number,
     clip: AnnotationClipping,
     groups: Record<string, THREE.Object3D>,
+    keepOut?: () => Rect[],
   ) {
     super();
     this.name = "annotations";
@@ -1111,7 +1517,7 @@ class Annotations extends THREE.Group {
       (data.labels?.length ?? 0) > 0 ||
       Boolean(data.caption) ||
       Boolean(data.scale_bar);
-    if (overlay) this.add(new AnnotationOverlay(data, center, groups));
+    if (overlay) this.add(new AnnotationOverlay(data, center, groups, keepOut));
   }
 
   dispose(): void {
@@ -1134,6 +1540,8 @@ class Annotations extends THREE.Group {
  * @param clip - the model's clip planes, which clip the highlights too.
  * @param groups - the model's groups by path, which labels, dimension ends and
  *   highlights may be attached to.
+ * @param keepOut - the areas of the live view the host's panels cover, in CSS
+ *   pixels of the canvas, which no plate goes into.
  */
 function createAnnotations(
   data: AnnotationsData | null | undefined,
@@ -1141,9 +1549,10 @@ function createAnnotations(
   radius: number,
   clip: AnnotationClipping,
   groups: Record<string, THREE.Object3D> = {},
+  keepOut?: () => Rect[],
 ): Annotations | null {
   if (data == null || typeof data !== "object") return null;
-  return new Annotations(data, center, radius, clip, groups);
+  return new Annotations(data, center, radius, clip, groups, keepOut);
 }
 
 export { Annotations, createAnnotations, edgeHighlight };
