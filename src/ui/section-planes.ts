@@ -145,14 +145,12 @@ export class SectionPlanes {
     clipContainer.classList.add("tcv_section_mode");
     this.panel = document.createElement("div");
     this.panel.className = "tcv_section_planes";
-    const hint = document.createElement("div");
-    hint.className = "tcv_section_hint tcv_label";
-    hint.textContent = t("clip.sections.hint");
     this.list = document.createElement("div");
     this.list.className = "tcv_section_list tcv_mac-scrollbar";
     this.message = document.createElement("div");
     this.message.className = "tcv_section_message tcv_label";
-    this.panel.append(hint, this.list, this.message);
+    // How to use it is the window title's tooltip (index.html).
+    this.panel.append(this.list, this.message);
     clipContainer.prepend(this.panel);
 
     this.overlay = document.createElementNS(
