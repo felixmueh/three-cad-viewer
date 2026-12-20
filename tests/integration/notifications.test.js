@@ -1660,14 +1660,14 @@ describe("Tab Switching Notifications", () => {
     viewer.render(box1Data, renderOptions, viewerOptions);
     collector.notifications.length = 0;
 
-    viewer.setActiveTab("clip");
+    viewer.setActiveTab("material");
 
     const notification = getLastNotificationWithKey(
       collector.notifications,
       "tab",
     );
     expect(notification).toBeDefined();
-    expect(notification.tab.new).toBe("clip");
+    expect(notification.tab.new).toBe("material");
   });
 
   test("setActiveTab tracks old value correctly", async () => {
@@ -1677,8 +1677,8 @@ describe("Tab Switching Notifications", () => {
     const box1Data = await loadExample("box1");
     viewer.render(box1Data, renderOptions, viewerOptions);
 
-    // First switch to clip (from default 'tree')
-    viewer.setActiveTab("clip");
+    // First switch to material (from default 'tree')
+    viewer.setActiveTab("material");
     collector.notifications.length = 0;
 
     // Switch back to tree
@@ -1688,7 +1688,7 @@ describe("Tab Switching Notifications", () => {
       collector.notifications,
       "tab",
     );
-    expect(notification.tab.old).toBe("clip");
+    expect(notification.tab.old).toBe("material");
     expect(notification.tab.new).toBe("tree");
   });
 
@@ -1700,7 +1700,7 @@ describe("Tab Switching Notifications", () => {
     viewer.render(box1Data, renderOptions, viewerOptions);
     collector.notifications.length = 0;
 
-    viewer.setActiveTab("clip", false);
+    viewer.setActiveTab("material", false);
 
     expect(
       getLastNotificationWithKey(collector.notifications, "tab"),
@@ -1718,7 +1718,7 @@ describe("Tab Switching Notifications", () => {
     viewer.render(box1Data, renderOptions, viewerOptions);
 
     // Tab sequence that ensures each change is from a different value
-    const tabs = ["clip", "material", "tree"];
+    const tabs = ["zebra", "material", "tree"];
     for (const tab of tabs) {
       collector.notifications.length = 0;
       viewer.setActiveTab(tab);

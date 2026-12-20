@@ -9,7 +9,6 @@
             <div class="tcv_cad_tree tcv_round">
                 <div class="tcv_tabnav">
                     <span class="tcv_tooltip" style="flex: 1"><input class='tcv_tab_tree tcv_tab tcv_tab-left tcv_tab-selected' data-i18n-value="tabs.tree.label" type="button" style="width: 100%" /></span>
-                    <span class="tcv_tooltip" style="flex: 1"><input class='tcv_tab_clip tcv_tab tcv_tab-right tcv_tab-unselected' data-i18n-value="tabs.clip.label" type="button" style="width: 100%" /></span>
                     <span class="tcv_tooltip" style="flex: 1"><input class='tcv_tab_zebra tcv_tab tcv_tab-right tcv_tab-unselected' data-i18n-value="tabs.zebra.label" type="button" style="width: 100%" /></span>
                     <span class="tcv_tooltip" style="flex: 1"><input class='tcv_tab_material tcv_tab tcv_tab-right tcv_tab-unselected' data-i18n-value="tabs.material.label" type="button" style="width: 100%" /></span>
                     <span class="tcv_tooltip" style="flex: 1"><input class='tcv_tab_studio tcv_tab tcv_tab-right tcv_tab-unselected' data-i18n-value="tabs.studio.label" type="button" style="width: 100%" /></span>
@@ -26,11 +25,6 @@
                     </span>
                     <span class="tcv_tooltip" data-i18n-tooltip="tree.expandAll.tooltip">
                         <input class='tcv_expand tcv_btn tcv_small_btn' data-i18n-value="tree.expandAll.label" type="button" />
-                    </span>
-                </div>
-                <div class="tcv_cad_tree_toggles tcv_toggles_clip" style="display: none;">
-                    <span class="tcv_tooltip" data-i18n-tooltip="clip.reset.tooltip">
-                        <input class='tcv_clip_reset tcv_btn tcv_small_btn' data-i18n-value="clip.reset.label" type="button" />
                     </span>
                 </div>
                 <div class="tcv_cad_tree_toggles tcv_toggles_material" style="display: none;">
@@ -54,63 +48,6 @@
                 </div>
                 <div class="tcv_box_content tcv_mac-scrollbar tcv_scroller">
                     <div class="tcv_cad_tree_container"></div>
-                    <div class="tcv_cad_clip_container">
-                        <div class="tcv_slider_group">
-                            <div>
-                                <span class="tcv_tooltip" data-i18n-tooltip="clip.toViewRed">
-                                    <input class='tcv_btn_norm_plane1 tcv_btn tcv_plane' type="button" />
-                                </span>
-                                <span class="tcv_lbl_norm_plane1 tcv_label">N1 = (n/a, n/a, n/a)</span>
-                            </div>
-                            <div>
-                                <input type="range" min="1" max="100" value="50"
-                                    class="tcv_sld_value_plane1 tcv_clip_slider">
-                                <input value=50 class="tcv_inp_value_plane1 tcv_clip_input"></input>
-                            </div>
-                        </div>
-                        <div class="tcv_slider_group">
-                            <div>
-                                <span class="tooltip" data-i18n-tooltip="clip.toViewGreen">
-                                    <input class='tcv_btn_norm_plane2 tcv_btn tcv_plane' type="button" />
-                                </span>
-                                <span class="tcv_lbl_norm_plane2 tcv_label">N2 = (n/a, n/a, n/a)</span>
-                            </div>
-                            <div>
-                                <input type="range" min="1" max="100" value="50"
-                                    class="tcv_sld_value_plane2 tcv_clip_slider">
-                                <input value=50 class="tcv_inp_value_plane2 tcv_clip_input"></input>
-                            </div>
-                        </div>
-                        <div class="tcv_slider_group">
-                            <div>
-                                <span class="tooltip" data-i18n-tooltip="clip.toViewBlue">
-                                    <input class='tcv_btn_norm_plane3 tcv_btn tcv_plane' type="button" />
-                                </span>
-                                <span class="tcv_lbl_norm_plane3 tcv_label">N3 = (n/a, n/a, n/a)</span>
-                            </div>
-                            <div>
-                                <input type="range" min="1" max="100" value="50"
-                                    class="tcv_sld_value_plane3 tcv_clip_slider">
-                                <input value=50 class="tcv_inp_value_plane3 tcv_clip_input"></input>
-                            </div>
-                        </div>
-                        <div class="tcv_clip_checks">
-                            <div>
-                                <span class="tcv_tooltip" data-i18n-tooltip="clip.intersection.tooltip">
-                                    <input class='tcv_clip_intersection tcv_check' type="checkbox" />
-                                    <span class="tcv_label" data-i18n="clip.intersection.label"></span>
-                                </span>
-                                <span class="tcv_tooltip" data-i18n-tooltip="clip.planes.tooltip">
-                                    <input class='tcv_clip_plane_helpers tcv_axes0 tcv_check' type="checkbox" />
-                                    <span class="tcv_label" data-i18n="clip.planes.label"></span>
-                                </span>
-                            </div>
-                            <span class="tcv_tooltip" data-i18n-tooltip="clip.objectColorCaps.tooltip">
-                                <input class='tcv_clip_caps tcv_axes0 tcv_check' type="checkbox" />
-                                <span class="tcv_label" data-i18n="clip.objectColorCaps.label"></span>
-                            </span>
-                        </div>
-                    </div>
                     <div class="tcv_cad_material_container">
                         <div class="tcv_studio_row">
                             <span class="tcv_label" data-i18n="material.ambientLight"></span>
@@ -336,6 +273,77 @@
             <div class="tcv_distance_measurement_panel tcv_panel tcv_round">
                 <div class="tcv_measure_header" data-i18n="measure.distance.header"></div>
             </div>
+
+            <div class="tcv_section_panel tcv_round" style="display: none;">
+                <div class="tcv_section_titlebar">
+                    <span class="tcv_section_title" data-i18n="clip.title"></span>
+                    <span class="tcv_section_titlebar_btns">
+                        <span class="tcv_tooltip" data-i18n-tooltip="clip.reset.tooltip">
+                            <input class='tcv_clip_reset tcv_btn tcv_small_btn' data-i18n-value="clip.reset.label" type="button" />
+                        </span>
+                        <span class="tcv_tooltip" data-i18n-tooltip="clip.close.tooltip">
+                            <input class='tcv_section_close tcv_btn tcv_small_btn' data-i18n-value="clip.close.label" type="button" />
+                        </span>
+                    </span>
+                </div>
+                <div class="tcv_cad_clip_container">
+                    <div class="tcv_slider_group">
+                        <div>
+                            <span class="tcv_tooltip" data-i18n-tooltip="clip.toViewRed">
+                                <input class='tcv_btn_norm_plane1 tcv_btn tcv_plane' type="button" />
+                            </span>
+                            <span class="tcv_lbl_norm_plane1 tcv_label">N1 = (n/a, n/a, n/a)</span>
+                        </div>
+                        <div>
+                            <input type="range" min="1" max="100" value="50"
+                                class="tcv_sld_value_plane1 tcv_clip_slider">
+                            <input value=50 class="tcv_inp_value_plane1 tcv_clip_input"></input>
+                        </div>
+                    </div>
+                    <div class="tcv_slider_group">
+                        <div>
+                            <span class="tooltip" data-i18n-tooltip="clip.toViewGreen">
+                                <input class='tcv_btn_norm_plane2 tcv_btn tcv_plane' type="button" />
+                            </span>
+                            <span class="tcv_lbl_norm_plane2 tcv_label">N2 = (n/a, n/a, n/a)</span>
+                        </div>
+                        <div>
+                            <input type="range" min="1" max="100" value="50"
+                                class="tcv_sld_value_plane2 tcv_clip_slider">
+                            <input value=50 class="tcv_inp_value_plane2 tcv_clip_input"></input>
+                        </div>
+                    </div>
+                    <div class="tcv_slider_group">
+                        <div>
+                            <span class="tooltip" data-i18n-tooltip="clip.toViewBlue">
+                                <input class='tcv_btn_norm_plane3 tcv_btn tcv_plane' type="button" />
+                            </span>
+                            <span class="tcv_lbl_norm_plane3 tcv_label">N3 = (n/a, n/a, n/a)</span>
+                        </div>
+                        <div>
+                            <input type="range" min="1" max="100" value="50"
+                                class="tcv_sld_value_plane3 tcv_clip_slider">
+                            <input value=50 class="tcv_inp_value_plane3 tcv_clip_input"></input>
+                        </div>
+                    </div>
+                    <div class="tcv_clip_checks">
+                        <div>
+                            <span class="tcv_tooltip" data-i18n-tooltip="clip.intersection.tooltip">
+                                <input class='tcv_clip_intersection tcv_check' type="checkbox" />
+                                <span class="tcv_label" data-i18n="clip.intersection.label"></span>
+                            </span>
+                            <span class="tcv_tooltip" data-i18n-tooltip="clip.planes.tooltip">
+                                <input class='tcv_clip_plane_helpers tcv_axes0 tcv_check' type="checkbox" />
+                                <span class="tcv_label" data-i18n="clip.planes.label"></span>
+                            </span>
+                        </div>
+                        <span class="tcv_tooltip" data-i18n-tooltip="clip.objectColorCaps.tooltip">
+                            <input class='tcv_clip_caps tcv_axes0 tcv_check' type="checkbox" />
+                            <span class="tcv_label" data-i18n="clip.objectColorCaps.label"></span>
+                        </span>
+                    </div>
+                </div>
+        </div>
 
             <div class="tcv_mat_editor tcv_round" style="display: none;">
                 <div class="tcv_mat_editor_titlebar">

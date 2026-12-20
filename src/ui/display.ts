@@ -353,7 +353,8 @@ class Display {
   cadTree!: HTMLElement;
   cadTreeScrollContainer!: HTMLElement;
   cadTreeToggles!: HTMLElement;
-  cadClipToggles!: HTMLElement;
+  /** The Sections tool's window over the view (holds cadClip). */
+  sectionPanel!: HTMLElement;
   cadMaterialToggles!: HTMLElement;
   cadZebraToggles!: HTMLElement;
   cadStudioToggles!: HTMLElement;
@@ -374,6 +375,7 @@ class Display {
   private _savedMatEditorChanges: Map<string, Record<string, number>> =
     new Map();
   private _matEditorDragAbort: AbortController | null = null;
+  private readonly _sectionDragAbort = new AbortController();
   private _matEditorInputAbort: AbortController | null = null;
   cadInfo!: HTMLElement;
   cadAnim!: HTMLElement;
@@ -381,7 +383,6 @@ class Display {
   cadTools!: HTMLElement;
   cadHelp!: HTMLElement;
   tabTree!: HTMLElement;
-  tabClip!: HTMLElement;
   tabMaterial!: HTMLElement;
   tabZebra!: HTMLElement;
   tabStudio!: HTMLElement;
@@ -539,7 +540,7 @@ class Display {
     this.cadTree = this.getElement("tcv_cad_tree_container");
     this.cadTreeScrollContainer = this.getElement("tcv_box_content");
     this.cadTreeToggles = this.getElement("tcv_toggles_tree");
-    this.cadClipToggles = this.getElement("tcv_toggles_clip");
+    this.sectionPanel = this.getElement("tcv_section_panel");
     this.cadMaterialToggles = this.getElement("tcv_toggles_material");
     this.cadZebraToggles = this.getElement("tcv_toggles_zebra");
     this.cadStudioToggles = this.getElement("tcv_toggles_studio");
@@ -563,7 +564,6 @@ class Display {
       );
     }) as EventListener);
     this.tabTree = this.getElement("tcv_tab_tree");
-    this.tabClip = this.getElement("tcv_tab_clip");
     this.tabZebra = this.getElement("tcv_tab_zebra");
     this.tabMaterial = this.getElement("tcv_tab_material");
     this.tabStudio = this.getElement("tcv_tab_studio");
@@ -608,7 +608,6 @@ class Display {
 
     // Note: activeTab is managed by ViewerState, not stored locally
     this.cadTree.style.display = "block";
-    this.cadClip.style.display = "none";
     this.cadMaterial.style.display = "none";
     this.cadZebra.style.display = "none";
     this.cadStudio.style.display = "none";
@@ -827,11 +826,22 @@ class Display {
     );
     this.cadTool.addButton(this.clickButtons["select"], 3);
 
+    // Section planes: a tool, not a tab. Open, it shows its window and the
+    // planes' handles and takes clicks on faces; closed, the cuts stay.
+    this.clickButtons["section"] = new ClickButton(
+      theme,
+      "section",
+      this.t("toolbar.section"),
+      this.setSectionTool,
+    );
+    this.cadTool.addButton(this.clickButtons["section"], 3);
+
     this.cadTool.defineGroup([
       this.clickButtons["explode"],
       this.clickButtons["distance"],
       this.clickButtons["properties"],
       this.clickButtons["select"],
+      this.clickButtons["section"],
     ]);
 
     // The compare button, for a host that compares versions of the model
@@ -1093,6 +1103,7 @@ class Display {
 
     // Clean up material editor
     this._matEditorDragAbort?.abort();
+    this._sectionDragAbort.abort();
     this.disposeMatEditorClones();
 
     // Clear DOM content (elements remain valid until Display is GC'd)
@@ -1353,6 +1364,10 @@ class Display {
     this.setupClickEvent("tcv_expand", this.handleCollapseNodes);
 
     this.setupClickEvent("tcv_clip_reset", this.handleClipReset);
+    this.setupClickEvent("tcv_section_close", () => {
+      this.clickButtons["section"]?.set(false);
+      this.setSectionTool("section", false);
+    });
     this.setupClickEvent("tcv_material_reset", this.handleMaterialReset);
     this.setupClickEvent("tcv_zebra_reset", this.handleZebraReset);
 
@@ -1364,7 +1379,6 @@ class Display {
 
     const tabs = [
       "tcv_tab_tree",
-      "tcv_tab_clip",
       "tcv_tab_zebra",
       "tcv_tab_material",
       "tcv_tab_studio",
@@ -1566,6 +1580,11 @@ class Display {
     this.setupClickEvent("tcv_mat_editor_close", () => this.closeMatEditor());
     this.setupClickEvent("tcv_mat_editor_reset", this.handleMatEditorReset);
     this._initMatEditorDrag();
+    this._makeDraggable(
+      this.sectionPanel,
+      this.container.querySelector(".tcv_section_titlebar") as HTMLElement,
+      this._sectionDragAbort.signal,
+    );
 
     this.setupClickEvent("tcv_play", this.controlAnimation);
     this.setupClickEvent("tcv_pause", this.controlAnimation);
@@ -2239,10 +2258,15 @@ class Display {
       this.clickButtons[activeTool]?.set(false);
       this.setTool(activeTool, false);
     }
+    if (this.sectionToolOpen) {
+      this.clickButtons["section"]?.set(false);
+      this.setSectionTool("section", false);
+    }
 
     // Hide tool buttons
     this.showMeasureTools(false);
     this.showSelectTool(false);
+    this.clickButtons["section"]?.show(false);
   }
 
   /**
@@ -2254,6 +2278,7 @@ class Display {
   private _restoreToolsAfterStudio(): void {
     this.showMeasureTools(this.measureTools);
     this.showSelectTool(this.selectTool);
+    this.clickButtons["section"]?.show(true);
   }
 
   // ---------------------------------------------------------------------------
@@ -2388,7 +2413,6 @@ class Display {
     const tab = e.target.className.split(" ")[0];
     const tabName = tab.slice(8);
     if (
-      tabName === "clip" ||
       tabName === "tree" ||
       tabName === "zebra" ||
       tabName === "material" ||
@@ -2402,7 +2426,7 @@ class Display {
    * Switch to a tab (internal, called by activeTab subscription).
    */
   private switchToTab(newTab: ActiveTab, oldTab?: ActiveTab): void {
-    if (!["clip", "tree", "zebra", "material", "studio"].includes(newTab)) {
+    if (!["tree", "zebra", "material", "studio"].includes(newTab)) {
       return;
     }
 
@@ -2424,15 +2448,12 @@ class Display {
 
     const _updateVisibility = (
       showTree: boolean,
-      showClip: boolean,
       showZebra: boolean,
       showMaterial: boolean,
       showStudio: boolean,
     ) => {
       this.cadTree.style.display = showTree ? "block" : "none";
       this.cadTreeToggles.style.display = showTree ? "block" : "none";
-      this.cadClipToggles.style.display = showClip ? "block" : "none";
-      this.cadClip.style.display = showClip ? "block" : "none";
       this.cadZebraToggles.style.display = showZebra ? "block" : "none";
       this.cadZebra.style.display = showZebra ? "block" : "none";
       this.cadMaterialToggles.style.display = showMaterial ? "block" : "none";
@@ -2440,40 +2461,23 @@ class Display {
       this.cadStudioToggles.style.display = showStudio ? "block" : "none";
       this.cadStudio.style.display = showStudio ? "block" : "none";
 
-      this.viewer.clipping.setVisible(showClip);
-      this.viewer.setLocalClipping(showClip);
-      if (!showClip) {
-        this.viewer.setClipPlaneHelpers(false);
-      }
       // NOTE: zebra and studio leave calls removed from here --
       // they now run above, before _updateVisibility is called.
     };
 
     if (newTab === "tree") {
-      _updateVisibility(true, false, false, false, false);
-      this.viewer.nestedGroup.setBackVisible(false);
+      _updateVisibility(true, false, false, false);
       // Lazy-rendered tree nodes may be stale if the tree was rebuilt
       // while this tab was hidden (display:none → getBoundingClientRect
       // returns zero, so update() rendered nothing).  Kick it now.
       this.viewer.treeview?.update();
-    } else if (newTab === "clip") {
-      _updateVisibility(false, true, false, false, false);
-      this.viewer.nestedGroup.setBackVisible(true);
-      const clipIntersection = this.viewer.state.get("clipIntersection");
-      if (typeof clipIntersection === "boolean") {
-        this.viewer.setClipIntersection(clipIntersection);
-      }
-      this.viewer.setClipPlaneHelpers(this.lastPlaneState);
-      this.viewer.update(true, false);
     } else if (newTab === "zebra") {
-      _updateVisibility(false, false, true, false, false);
+      _updateVisibility(false, true, false, false);
       this.viewer.enableZebraTool(true);
     } else if (newTab === "material") {
-      _updateVisibility(false, false, false, true, false);
-      this.viewer.nestedGroup.setBackVisible(false);
+      _updateVisibility(false, false, true, false);
     } else if (newTab === "studio") {
-      _updateVisibility(false, false, false, false, true);
-      this.viewer.nestedGroup.setBackVisible(false);
+      _updateVisibility(false, false, false, true);
 
       // Disable any active tool before entering Studio mode
       this._deactivateToolsForStudio();
@@ -2488,24 +2492,17 @@ class Display {
     }
 
     // Update tab styling
-    [
-      this.tabTree,
-      this.tabClip,
-      this.tabZebra,
-      this.tabMaterial,
-      this.tabStudio,
-    ].forEach((tabEl) => {
-      tabEl.classList.add("tcv_tab-unselected");
-      tabEl.classList.remove("tcv_tab-selected");
-    });
+    [this.tabTree, this.tabZebra, this.tabMaterial, this.tabStudio].forEach(
+      (tabEl) => {
+        tabEl.classList.add("tcv_tab-unselected");
+        tabEl.classList.remove("tcv_tab-selected");
+      },
+    );
 
     this.viewer.checkChanges({ tab: newTab });
     if (newTab === "tree") {
       this.tabTree.classList.add("tcv_tab-selected");
       this.tabTree.classList.remove("tcv_tab-unselected");
-    } else if (newTab === "clip") {
-      this.tabClip.classList.add("tcv_tab-selected");
-      this.tabClip.classList.remove("tcv_tab-unselected");
     } else if (newTab === "zebra") {
       this.tabZebra.classList.add("tcv_tab-selected");
       this.tabZebra.classList.remove("tcv_tab-unselected");
@@ -2516,6 +2513,9 @@ class Display {
       this.tabStudio.classList.add("tcv_tab-selected");
       this.tabStudio.classList.remove("tcv_tab-unselected");
     }
+    // The cuts hold on every tab but Studio, which renders without them (and
+    // restores the renderer's clipping state when it is left).
+    if (newTab !== "studio") this.sectionPlanes?.applyClipping();
   }
 
   /** Show the toolbar spinner (ref-counted for overlapping async ops). */
@@ -2554,16 +2554,41 @@ class Display {
   }
 
   /**
-   * Toggle visibility of the clipping tab
+   * Allow or forbid the Sections tool (the Clip tab before it became a tool).
    */
   toggleClippingTab = (flag: boolean): void => {
-    if (flag) {
-      this.tabClip.removeAttribute("disabled");
-    } else {
-      this.tabClip.setAttribute("disabled", "true");
+    const button = this.clickButtons["section"];
+    if (button === undefined) return;
+    if (!flag && button.state) {
+      button.set(false);
+      this.setSectionTool("section", false);
     }
-    this.tabClip.classList.toggle("tcv_tab-disabled", !flag);
+    button.show(flag);
   };
+
+  /**
+   * ClickButton handler of the Sections tool: show its window and let the
+   * section planes take clicks and show their handles. Closing it keeps the
+   * cuts. The group of tool buttons has already turned off the other tools.
+   */
+  setSectionTool = (_name: string, flag: boolean): void => {
+    if (flag && this.viewer.isStudioActive) {
+      this.clickButtons["section"]?.set(false);
+      return;
+    }
+    this.sectionPanel.style.display = flag ? "flex" : "none";
+    this.sectionPlanes?.setEditing(flag);
+    // The helper planes show while the tool is open, as the user set them.
+    const helpers = this.viewer.state.get("clipPlaneHelpers");
+    if (typeof helpers === "boolean") {
+      this.viewer.setClipPlaneHelpers(helpers, false);
+    }
+  };
+
+  /** Whether the Sections tool is open. */
+  get sectionToolOpen(): boolean {
+    return this.clickButtons["section"]?.state === true;
+  }
 
   /**
    * Collapse nodes handler (event handler)
@@ -3012,9 +3037,17 @@ class Display {
       ".tcv_mat_editor_titlebar",
     ) as HTMLElement;
     if (!dialog || !titlebar) return;
-
     this._matEditorDragAbort = new AbortController();
-    const { signal } = this._matEditorDragAbort;
+    this._makeDraggable(dialog, titlebar, this._matEditorDragAbort.signal);
+  }
+
+  /** Let a window over the view be dragged by its title bar. */
+  private _makeDraggable(
+    dialog: HTMLElement,
+    titlebar: HTMLElement | null,
+    signal: AbortSignal,
+  ): void {
+    if (!dialog || !titlebar) return;
 
     let dragging = false;
     let startX = 0;
@@ -3580,8 +3613,11 @@ class Display {
         }
         return;
       }
-      case "tree":
       case "clip":
+        // C opens and closes the Sections tool, which was the Clip tab.
+        this._toggleClickButton("section");
+        return;
+      case "tree":
       case "zebra":
       case "material":
       case "studio":
@@ -3615,7 +3651,9 @@ class Display {
 
     for (const [action, key] of Object.entries(shortcuts)) {
       // Check clickButtons and buttons
-      const button = this.clickButtons[action] || this.buttons[action];
+      const button =
+        this.clickButtons[action === "clip" ? "section" : action] ||
+        this.buttons[action];
       if (button) {
         const baseTooltip = button.html.getAttribute("data-base-tooltip");
         if (baseTooltip) {
@@ -3633,7 +3671,6 @@ class Display {
       { el: HTMLElement | undefined; label: MessageId }
     > = {
       tree: { el: this.tabTree, label: "tabs.tree.tooltip" },
-      clip: { el: this.tabClip, label: "tabs.clip.tooltip" },
       zebra: { el: this.tabZebra, label: "tabs.zebra.tooltip" },
       material: { el: this.tabMaterial, label: "tabs.material.tooltip" },
       studio: { el: this.tabStudio, label: "tabs.studio.tooltip" },

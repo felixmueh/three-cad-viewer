@@ -28,8 +28,8 @@ export type UpDirection = "Z" | "Y" | "legacy";
 /** Animation mode */
 export type AnimationMode = "none" | "animation" | "explode";
 
-/** Active sidebar tab */
-export type ActiveTab = "tree" | "clip" | "material" | "zebra" | "studio";
+/** Active sidebar tab ("clip" is no tab any more: see Viewer.setActiveTab) */
+export type ActiveTab = "tree" | "material" | "zebra" | "studio";
 
 /** Zebra color scheme */
 export type ZebraColorScheme = "blackwhite" | "colorful" | "grayscale";
@@ -415,9 +415,9 @@ export interface ViewerOptions extends StudioModeOptions {
    * When set to a non-tree tab, the initial CAD paint is skipped so the
    * user doesn't see a brief CAD-mode flicker before the target tab takes
    * over. Especially noticeable for "studio" (async env-map load) and
-   * "zebra" (material swap).
+   * "zebra" (material swap). "clip", no tab any more, lands on "tree".
    */
-  tab?: ActiveTab;
+  tab?: ActiveTab | "clip";
 }
 
 /** Zebra tool options */

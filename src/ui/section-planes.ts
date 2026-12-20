@@ -1,16 +1,19 @@
 /**
- * Face-based section planes for the Clip tab, after the section editor of the
- * Mayo fork (mayo_spacemouse):
+ * Face-based section planes, the Sections tool of the toolbar, after the
+ * section editor of the Mayo fork (mayo_spacemouse):
  *
- * - With the Clip tab open, a plain left click on a face adds a section plane
+ * - The cuts hold whatever the tab or tool (Studio renders without them): the
+ *   renderer clips while a plane is on, and stops when none is.
+ * - With the tool open (its window shows), a plain left click on a face adds a section plane
  *   through the clicked point, oriented by the face: the material behind the
  *   face is kept, the viewer's side is removed. A click on an existing cut moves
  *   that plane's handle to the clicked point instead. A drag still navigates.
  * - Each plane has a viewport handle (section-plane-handle.ts): drag the arrow to
  *   move the cut along its normal, drag the circular base onto a face to snap the
  *   cut there with its orientation kept; Escape cancels a drag.
- * - The panel lists the planes ("Face 1", ...): on/off, exact position (slider and
+ * - The window lists the planes ("Face 1", ...): on/off, exact position (slider and
  *   number with precision adapted to the model's size), reverse and remove.
+ *   Closing it hides the handles and keeps the cuts.
  *
  * The viewer renders exactly three clip planes, so up to three planes can be on
  * at a time; a plane that is off holds no slot. Planes are written to the viewer
@@ -115,12 +118,13 @@ export class SectionPlanes {
   private seenRendered: unknown = null;
   private cameraSignature = "";
   private frame = 0;
+  /** The tool is open: handles shown, clicks on faces taken. */
   private active = false;
+  private disposed = false;
   private pending: { event: PointerEvent; x: number; y: number } | null = null;
   private replaying = false;
   private snapQueued: { row: Row; x: number; y: number } | null = null;
   private toastTimer = 0;
-  private readonly unsubscribe: () => void;
   private readonly resetButton: HTMLElement | null;
 
   constructor(
@@ -137,7 +141,7 @@ export class SectionPlanes {
     this.clipContainer = clipContainer;
     this.canvas = canvas;
 
-    // The face list replaces the three fixed X/Y/Z rows in the Clip tab.
+    // The face list replaces the three fixed X/Y/Z rows of the clip controls.
     clipContainer.classList.add("tcv_section_mode");
     this.panel = document.createElement("div");
     this.panel.className = "tcv_section_planes";
@@ -167,20 +171,24 @@ export class SectionPlanes {
     cadView.addEventListener("pointerup", this.onPointerUp, true);
     cadView.addEventListener("pointercancel", this.dropPending, true);
     window.addEventListener("blur", this.dropPending);
-    // The Clip tab's reset also drops the planes that are off.
+    // The window's reset also drops the planes that are off.
     this.resetButton = resetButton;
     resetButton?.addEventListener("click", this.clear);
 
-    this.unsubscribe = viewer.state.subscribe(
-      "activeTab",
-      (change) => this.setActive(change.new === "clip"),
-      { immediate: true },
-    );
+    // Polled while the viewer lives, the tool open or not: the cuts must follow
+    // planes set from elsewhere (Python, reset, a new model) either way.
+    this.frame = requestAnimationFrame(this.tick);
+  }
+
+  /** Whether the tool is open. */
+  get editing(): boolean {
+    return this.active;
   }
 
   dispose(): void {
-    this.unsubscribe();
-    this.setActive(false);
+    this.disposed = true;
+    cancelAnimationFrame(this.frame);
+    this.setEditing(false);
     for (const row of this.rows) row.handle.dispose();
     this.rows = [];
     this.cadView.removeEventListener("pointerdown", this.onPointerDown, true);
@@ -277,29 +285,54 @@ export class SectionPlanes {
   // Activation and the per-frame poll
   // ---------------------------------------------------------------------------
 
-  private setActive(on: boolean): void {
+  /** Open or close the tool: its handles and clicks; the cuts stay. */
+  setEditing(on: boolean): void {
     if (this.active === on) return;
     this.active = on;
     this.dropPending();
+    this.snapQueued = null;
     if (on) {
       this.reconcile();
-      this.frame = requestAnimationFrame(this.tick);
     } else {
-      cancelAnimationFrame(this.frame);
       for (const row of this.rows) row.handle.setActive(false);
-      this.layoutHandles(true);
+      this.overlay.style.display = "none";
     }
+    this.layoutHandles(true);
+  }
+
+  /**
+   * Clip while a plane is on, outside Studio; otherwise render whole. A render
+   * turns clipping off, so this runs every frame and acts on a difference.
+   */
+  applyClipping(): void {
+    if (!this.ready) return;
+    const on =
+      this.rows.some((r) => r.slot !== null) &&
+      this.viewer.state.get("activeTab") !== "studio";
+    const clipping = this.viewer.rendered.clipping;
+    if (
+      this.viewer.renderer.localClippingEnabled === on &&
+      clipping.planesVisible === on &&
+      this.viewer.rendered.nestedGroup.backVisible === on
+    ) {
+      return;
+    }
+    clipping.setVisible(on);
+    this.viewer.rendered.nestedGroup.setBackVisible(on);
+    this.viewer.setLocalClipping(on);
   }
 
   private tick = (): void => {
-    if (!this.active) return;
+    if (this.disposed) return;
     this.frame = requestAnimationFrame(this.tick);
     if (!this.ready) {
       this.overlay.style.display = "none";
       return;
     }
-    this.overlay.style.display = "";
     if (this.planesChanged()) this.reconcile();
+    this.applyClipping();
+    if (!this.active) return;
+    this.overlay.style.display = "";
     if (this.snapQueued !== null) {
       const { row, x, y } = this.snapQueued;
       this.snapQueued = null;

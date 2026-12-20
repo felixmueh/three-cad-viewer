@@ -20,6 +20,7 @@
     "distance": "测量形状间距离",
     "properties": "显示形状属性",
     "select": "复制形状 ID 到剪贴板",
+    "section": "剖切平面",
     "compare": "比较版本",
     "pin": "将视图固定为 PNG 图片",
     "help": "帮助",
@@ -41,10 +42,6 @@
     "tree": {
       "label": "对象树",
       "tooltip": "对象树"
-    },
-    "clip": {
-      "label": "剖切",
-      "tooltip": "剖切工具"
     },
     "zebra": {
       "label": "斑马纹",
@@ -78,9 +75,14 @@
     }
   },
   "clip": {
+    "title": "剖切",
     "reset": {
       "label": "R",
       "tooltip": "恢复默认剖切面"
+    },
+    "close": {
+      "label": "×",
+      "tooltip": "关闭：剖切保留"
     },
     "toViewRed": "将红色剖切面对准视线方向",
     "toViewGreen": "将绿色剖切面对准视线方向",
@@ -98,7 +100,7 @@
       "tooltip": "用对象颜色端盖代替 RGB"
     },
     "sections": {
-      "hint": "点击一个面以添加剖切平面。拖动箭头移动剖切，将其底座拖到面上可将剖切对齐到该处。按 Esc 取消拖动。",
+      "hint": "点击一个面以添加剖切平面。拖动箭头移动剖切，将其底座拖到面上可将剖切对齐到该处。按 Esc 取消拖动。取消勾选平面可关闭其剖切；关闭此面板会保留剖切。",
       "face": "面 {{number}}",
       "position": "平面沿其法线的位置",
       "reverse": {

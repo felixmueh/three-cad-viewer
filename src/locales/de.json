@@ -20,6 +20,7 @@
     "distance": "Abstand zwischen Formen messen",
     "properties": "Formeigenschaften anzeigen",
     "select": "Form-IDs in die Zwischenablage kopieren",
+    "section": "Schnittebenen",
     "compare": "Versionen vergleichen",
     "pin": "Ansicht als PNG anheften",
     "help": "Hilfe",
@@ -41,10 +42,6 @@
     "tree": {
       "label": "Baum",
       "tooltip": "Objektbaum"
-    },
-    "clip": {
-      "label": "Schnitt",
-      "tooltip": "Schnittwerkzeug"
     },
     "zebra": {
       "label": "Zebra",
@@ -78,9 +75,14 @@
     }
   },
   "clip": {
+    "title": "Schnitte",
     "reset": {
       "label": "R",
       "tooltip": "Schnittebenen zurücksetzen"
+    },
+    "close": {
+      "label": "×",
+      "tooltip": "Schließen: die Schnitte bleiben"
     },
     "toViewRed": "Rote Schnittebene auf Blickrichtung setzen",
     "toViewGreen": "Grüne Schnittebene auf Blickrichtung setzen",
@@ -98,7 +100,7 @@
       "tooltip": "Schnittflächen in Objektfarbe statt RGB einfärben"
     },
     "sections": {
-      "hint": "Klicke auf eine Fläche, um eine Schnittebene anzulegen. Ziehe einen Pfeil, um den Schnitt zu verschieben, ziehe seinen Fuß auf eine Fläche, um den Schnitt dorthin zu setzen. Escape bricht das Ziehen ab.",
+      "hint": "Klicke auf eine Fläche, um eine Schnittebene anzulegen. Ziehe einen Pfeil, um den Schnitt zu verschieben, ziehe seinen Fuß auf eine Fläche, um den Schnitt dorthin zu setzen. Escape bricht das Ziehen ab. Hake eine Ebene ab, um ihren Schnitt auszuschalten; das Schließen dieses Fensters behält die Schnitte.",
       "face": "Fläche {{number}}",
       "position": "Lage der Ebene entlang ihrer Normalen",
       "reverse": {

@@ -1,5 +1,57 @@
 /* Face-based section planes (src/ui/section-planes.ts) */
 
+/* The Sections tool's window, over the view, beside the view cube; dragged by
+   its title bar. */
+.tcv_section_panel {
+  position: absolute;
+  top: 8px;
+  right: 120px;
+  width: 270px;
+  max-height: calc(100% - 16px);
+  display: flex;
+  flex-direction: column;
+  background-color: var(--tcv-bg-overlay-rest-color);
+  border: 1px solid lightgray;
+  border-radius: 6px;
+  font-family: sans-serif;
+  font-size: 13px;
+  color: var(--tcv-font-color);
+  -webkit-user-select: none;
+  user-select: none;
+  z-index: 60;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.tcv_section_panel:hover {
+  background-color: var(--tcv-bg-overlay-color);
+}
+
+.tcv_section_titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px;
+  border-bottom: 1px solid lightgray;
+  border-radius: 5px 5px 0 0;
+  flex-shrink: 0;
+  cursor: move;
+}
+
+.tcv_section_title {
+  font-weight: bold;
+  font-size: 12px;
+}
+
+.tcv_section_titlebar_btns {
+  display: flex;
+  gap: 2px;
+}
+
+.tcv_section_panel > .tcv_cad_clip_container {
+  padding: 6px;
+  overflow-y: auto;
+}
+
 /* The face list replaces the three fixed X/Y/Z plane rows. */
 .tcv_section_mode > .tcv_slider_group {
   display: none;

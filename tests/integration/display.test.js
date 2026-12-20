@@ -202,7 +202,7 @@ describe("Display - Constructor & Initialization", () => {
     display = new Display(container, options);
 
     expect(display.cadTree.style.display).toBe("block");
-    expect(display.cadClip.style.display).toBe("none");
+    expect(display.sectionPanel.style.display).toBe("none");
     expect(display.cadMaterial.style.display).toBe("none");
     expect(display.cadZebra.style.display).toBe("none");
   });
@@ -940,94 +940,10 @@ describe("Display - Tab Navigation", () => {
     viewer.update = vi.fn();
 
     // Create mock event with target class
-    display.selectTab(createElementEvent("tcv_tab_clip tcv_tab-unselected"));
-    expect(viewer.state.get("activeTab")).toBe("clip");
-  });
-
-  test("switching to clip tab keeps the measure and select tool buttons visible", () => {
-    testContext = setupViewer();
-    const { viewer, display } = testContext;
-
-    viewer._rendered = {
-      clipping: { setVisible: vi.fn() },
-      nestedGroup: {
-        setBackVisible: vi.fn(),
-        setClipIntersection: vi.fn(),
-        rootGroup: { children: [] },
-      },
-    };
-    viewer.setLocalClipping = vi.fn();
-    viewer.setClipPlaneHelpers = vi.fn();
-    viewer.setClipIntersection = vi.fn();
-    viewer.checkChanges = vi.fn();
-    viewer.update = vi.fn();
-
-    const buttons = ["distance", "properties", "select"].map(
-      (name) => display.clickButtons[name].html,
+    display.selectTab(
+      createElementEvent("tcv_tab_material tcv_tab-unselected"),
     );
-    for (const html of buttons) {
-      expect(html.style.display).not.toBe("none");
-    }
-
-    display.selectTab(createElementEvent("tcv_tab_clip tcv_tab-unselected"));
-    expect(viewer.state.get("activeTab")).toBe("clip");
-    for (const html of buttons) {
-      expect(html.style.display).not.toBe("none");
-    }
-
-    display.selectTab(createElementEvent("tcv_tab_tree tcv_tab-unselected"));
-    expect(viewer.state.get("activeTab")).toBe("tree");
-    for (const html of buttons) {
-      expect(html.style.display).not.toBe("none");
-    }
-  });
-
-  test("activating a measure tool on the clip tab keeps clip mode active", async () => {
-    testContext = setupViewer();
-    const { viewer, display, renderOptions, viewerOptions } = testContext;
-    viewer.render(await loadExample("box1"), renderOptions, viewerOptions);
-
-    viewer.setActiveTab("clip");
-    expect(display.cadClip.style.display).toBe("block");
-
-    display.setTool("distance", true);
-    expect(viewer.state.get("activeTool")).toBe("distance");
-    expect(viewer.state.get("activeTab")).toBe("clip");
-    expect(display.cadClip.style.display).toBe("block");
-    expect(display.cadTree.style.display).toBe("none");
-    expect(display.tabClip.getAttribute("disabled")).toBeNull();
-    expect(display.tabClip.classList.contains("tcv_tab-disabled")).toBe(false);
-    expect(display.tabClip.classList.contains("tcv_tab-selected")).toBe(true);
-
-    display.setTool("distance", false);
-    expect(viewer.state.get("activeTool")).toBeNull();
-    expect(viewer.state.get("activeTab")).toBe("clip");
-    expect(display.cadClip.style.display).toBe("block");
-    expect(display.tabClip.getAttribute("disabled")).toBeNull();
-
-    // Leaving clip mode afterwards must still work
-    display.selectTab({ target: display.tabTree });
-    expect(viewer.state.get("activeTab")).toBe("tree");
-    expect(display.cadTree.style.display).toBe("block");
-    expect(display.cadClip.style.display).toBe("none");
-    expect(display.tabTree.classList.contains("tcv_tab-selected")).toBe(true);
-    expect(display.tabClip.classList.contains("tcv_tab-selected")).toBe(false);
-  });
-
-  test("switching to the clip tab with an active tool keeps the tool running", async () => {
-    testContext = setupViewer();
-    const { viewer, display, renderOptions, viewerOptions } = testContext;
-    viewer.render(await loadExample("box1"), renderOptions, viewerOptions);
-
-    expect(viewer.state.get("activeTab")).toBe("tree");
-    display.setTool("select", true);
-    expect(viewer.state.get("activeTool")).toBe("select");
-    expect(display.tabClip.getAttribute("disabled")).toBeNull();
-
-    display.selectTab({ target: display.tabClip });
-    expect(viewer.state.get("activeTab")).toBe("clip");
-    expect(display.cadClip.style.display).toBe("block");
-    expect(viewer.state.get("activeTool")).toBe("select");
+    expect(viewer.state.get("activeTab")).toBe("material");
   });
 
   test("switching to tree tab shows correct containers", () => {
@@ -1046,30 +962,6 @@ describe("Display - Tab Navigation", () => {
     viewer.setActiveTab("tree");
 
     expect(display.cadTree.style.display).toBe("block");
-    expect(display.cadClip.style.display).toBe("none");
-    expect(display.cadMaterial.style.display).toBe("none");
-    expect(display.cadZebra.style.display).toBe("none");
-  });
-
-  test("switching to clip tab shows correct containers", () => {
-    testContext = setupViewer();
-    const { viewer, display } = testContext;
-
-    // Mock dependencies
-    viewer._rendered = {
-      clipping: { setVisible: vi.fn() },
-      nestedGroup: { setBackVisible: vi.fn() },
-    };
-    viewer.setLocalClipping = vi.fn();
-    viewer.setClipPlaneHelpers = vi.fn();
-    viewer.setClipIntersection = vi.fn();
-    viewer.checkChanges = vi.fn();
-    viewer.update = vi.fn();
-
-    viewer.setActiveTab("clip");
-
-    expect(display.cadTree.style.display).toBe("none");
-    expect(display.cadClip.style.display).toBe("block");
     expect(display.cadMaterial.style.display).toBe("none");
     expect(display.cadZebra.style.display).toBe("none");
   });
@@ -1090,7 +982,6 @@ describe("Display - Tab Navigation", () => {
     viewer.setActiveTab("material");
 
     expect(display.cadTree.style.display).toBe("none");
-    expect(display.cadClip.style.display).toBe("none");
     expect(display.cadMaterial.style.display).toBe("block");
     expect(display.cadZebra.style.display).toBe("none");
   });
@@ -1112,7 +1003,6 @@ describe("Display - Tab Navigation", () => {
     viewer.setActiveTab("zebra");
 
     expect(display.cadTree.style.display).toBe("none");
-    expect(display.cadClip.style.display).toBe("none");
     expect(display.cadMaterial.style.display).toBe("none");
     expect(display.cadZebra.style.display).toBe("block");
   });
@@ -1132,9 +1022,11 @@ describe("Display - Tab Navigation", () => {
     viewer.checkChanges = vi.fn();
     viewer.update = vi.fn();
 
-    viewer.setActiveTab("clip");
+    viewer.setActiveTab("material");
 
-    expect(display.tabClip.classList.contains("tcv_tab-selected")).toBe(true);
+    expect(display.tabMaterial.classList.contains("tcv_tab-selected")).toBe(
+      true,
+    );
     expect(display.tabTree.classList.contains("tcv_tab-unselected")).toBe(true);
   });
 
@@ -1146,17 +1038,16 @@ describe("Display - Tab Navigation", () => {
     expect(() => viewer.state.set("activeTab", "invalid")).not.toThrow();
   });
 
-  test("toggleClippingTab enables/disables clip tab", () => {
+  test("toggleClippingTab forbids and allows the Sections tool", () => {
     testContext = setupViewer();
     const { display } = testContext;
+    const button = display.clickButtons["section"];
 
     display.toggleClippingTab(false);
-    expect(display.tabClip.getAttribute("disabled")).toBe("true");
-    expect(display.tabClip.classList.contains("tcv_tab-disabled")).toBe(true);
+    expect(button.html.style.display).toBe("none");
 
     display.toggleClippingTab(true);
-    expect(display.tabClip.getAttribute("disabled")).toBeNull();
-    expect(display.tabClip.classList.contains("tcv_tab-disabled")).toBe(false);
+    expect(button.html.style.display).not.toBe("none");
   });
 
   test("collapseNodes calls treeview methods", () => {

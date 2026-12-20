@@ -132,6 +132,10 @@ input[type="radio"] {
   background-image: var(--tcv-icon-compare);
 }
 
+.tcv_button_section {
+  background-image: var(--tcv-icon-section);
+}
+
 /* .tcv_button_nav_open {
   background-image: var(--tcv-icon-nav_open);
 }

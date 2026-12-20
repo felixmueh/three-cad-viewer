@@ -57,6 +57,7 @@
   --tcv-icon-transparent: url("../icons/light/transparent.svg");
   --tcv-icon-blackedges: url("../icons/light/black_edges.svg");
   --tcv-icon-compare: url("../icons/light/compare.svg");
+  --tcv-icon-section: url("../icons/light/section.svg");
   --tcv-icon-nav_open: url("../icons/light/nav_open.svg");
   --tcv-icon-nav_closed  : url("../icons/light/nav_closed.svg");
 }
@@ -120,6 +121,7 @@
   --tcv-icon-transparent: url("../icons/dark/transparent.svg");
   --tcv-icon-blackedges: url("../icons/dark/black_edges.svg");
   --tcv-icon-compare: url("../icons/dark/compare.svg");
+  --tcv-icon-section: url("../icons/dark/section.svg");
   --tcv-icon-nav_open: url("../icons/dark/nav_open.svg");
   --tcv-icon-nav_closed  : url("../icons/light/nav_closed.svg"); 
 }

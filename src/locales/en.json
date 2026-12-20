@@ -20,6 +20,7 @@
     "distance": "Measure distance between shapes",
     "properties": "Show shape properties",
     "select": "Copy shape IDs to clipboard",
+    "section": "Section planes",
     "compare": "Compare versions",
     "pin": "Pin viewer as png",
     "help": "Help",
@@ -41,10 +42,6 @@
     "tree": {
       "label": "Tree",
       "tooltip": "Object Tree"
-    },
-    "clip": {
-      "label": "Clip",
-      "tooltip": "Clipping Tool"
     },
     "zebra": {
       "label": "Zebra",
@@ -78,9 +75,14 @@
     }
   },
   "clip": {
+    "title": "Sections",
     "reset": {
       "label": "R",
       "tooltip": "Reset to default clip planes"
+    },
+    "close": {
+      "label": "×",
+      "tooltip": "Close: the cuts stay"
     },
     "toViewRed": "Set red clipping plane to view direction",
     "toViewGreen": "Set green clipping plane to view direction",
@@ -98,7 +100,7 @@
       "tooltip": "Use object color caps instead of RGB"
     },
     "sections": {
-      "hint": "Click a face to add a section plane. Drag an arrow to move its cut, drag its base onto a face to snap the cut there. Escape cancels a drag.",
+      "hint": "Click a face to add a section plane. Drag an arrow to move its cut, drag its base onto a face to snap the cut there. Escape cancels a drag. Untick a plane to switch its cut off; closing this panel keeps the cuts.",
       "face": "Face {{number}}",
       "position": "Position of the plane along its normal",
       "reverse": {

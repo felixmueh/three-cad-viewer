@@ -1905,11 +1905,13 @@ class Viewer {
 
   /**
    * Set the active sidebar tab.
-   * @param tabName - Tab name: "tree", "clip", "material", "zebra", or "studio"
+   * @param tabName - Tab name: "tree", "material", "zebra", or "studio".
+   *   "clip", the tab that became the Sections tool, lands on "tree": the cuts
+   *   show on any tab, and the tool is opened by its button.
    * @param notify - whether to send notification or not.
    */
-  setActiveTab(tabName: ActiveTab, notify: boolean = true): void {
-    this.state.set("activeTab", tabName, notify);
+  setActiveTab(tabName: ActiveTab | "clip", notify: boolean = true): void {
+    this.state.set("activeTab", tabName === "clip" ? "tree" : tabName, notify);
   }
 
   toggleTab(disable: boolean): void {
@@ -2271,7 +2273,8 @@ class Viewer {
 
     nestedGroup.setClipPlanes(clipping.clipPlanes);
 
-    this.setLocalClipping(false); // only allow clipping when Clipping tab is selected
+    // Off until the section planes see a plane that cuts (SectionPlanes).
+    this.setLocalClipping(false);
 
     clipping.setVisible(false);
 
@@ -2382,7 +2385,7 @@ class Viewer {
     // switchToTab handler paint the right content (or, for studio, show
     // the spinner over a blank canvas while async setup runs).
     const targetTab = viewerOptions.tab ?? "tree";
-    if (targetTab === "tree") {
+    if (targetTab === "tree" || targetTab === "clip") {
       this.update(true, false);
     } else {
       // setActiveTab fires the subscription synchronously; switchToTab
@@ -3295,6 +3298,8 @@ class Viewer {
     const elements: Element[] = [...(this._annotationKeepOut?.() ?? [])];
     const cube = this.display.viewCube?.element;
     if (cube !== undefined) elements.push(cube);
+    // The Sections tool's window, while it is open (hidden, it has no size).
+    elements.push(this.display.sectionPanel);
     // In glass mode the tree and the info panel float over the view.
     if (this.display.glass) {
       for (const name of [
@@ -6213,9 +6218,9 @@ class Viewer {
     if (flag == null || !this.ready) return;
 
     this.state.set("clipPlaneHelpers", flag, notify);
-    // Only show plane helpers if flag is true AND clip tab is active
-    const isClipTabActive = this.state.get("activeTab") === "clip";
-    this.rendered.clipping.planeHelpers!.visible = flag && isClipTabActive;
+    // Only show plane helpers if flag is true AND the Sections tool is open
+    this.rendered.clipping.planeHelpers!.visible =
+      flag && this.display.sectionToolOpen;
 
     this.update(this.updateMarker);
   };

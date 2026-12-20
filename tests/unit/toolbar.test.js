@@ -556,7 +556,8 @@ describe("ClickButton", () => {
     button1.clearGroup();
 
     expect(button2.state).toBe(false);
-    expect(action2).toHaveBeenCalledWith("btn1", false);
+    // Each cleared button hears its own name, so its handler ends its own tool.
+    expect(action2).toHaveBeenCalledWith("btn2", false);
 
     button1.dispose();
     button2.dispose();

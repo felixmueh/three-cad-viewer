@@ -310,7 +310,8 @@ class ClickButton extends BaseButton {
       if (button.state) {
         button.state = false;
         button.frame.classList.remove("tcv_btn_click2");
-        button.action(this.name, false);
+        // The cleared button's own name: its handler turns off that tool.
+        button.action(button.name, false);
       }
     }
   };
